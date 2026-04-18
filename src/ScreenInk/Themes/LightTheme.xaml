@@ -1,0 +1,50 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- ── Light palette ─────────────────────────────────────────────────── -->
+    <Color x:Key="WndBgColor"       >#F5F5F5</Color>
+    <Color x:Key="SurfaceColor"     >#FFFFFF</Color>
+    <Color x:Key="CardBgColor"      >#FFFFFF</Color>
+    <Color x:Key="HeaderBgColor"    >#FFFFFF</Color>
+    <Color x:Key="FooterBgColor"    >#FFFFFF</Color>
+    <Color x:Key="InputBgColor"     >#F0F0F0</Color>
+    <Color x:Key="InputBgFocusColor">#FFFFFF</Color>
+    <Color x:Key="DividerColor"     >#E0E0E0</Color>
+    <Color x:Key="FgPrimaryColor"   >#111111</Color>
+    <Color x:Key="FgSecondaryColor" >#444444</Color>
+    <Color x:Key="FgMutedColor"     >#777777</Color>
+    <Color x:Key="AccentColor"      >#0078D4</Color>
+    <Color x:Key="BtnSecBgColor"    >#EBEBEB</Color>
+    <Color x:Key="BtnSecHoverColor" >#D9D9D9</Color>
+    <Color x:Key="TabUnselColor"    >#888888</Color>
+    <Color x:Key="HintBoxBgColor"   >#EDF4FC</Color>
+    <Color x:Key="HintBoxFgColor"   >#0060A8</Color>
+    <Color x:Key="CaptureBgColor"   >#FFF8E1</Color>
+    <Color x:Key="CaptureBorderColor">#F0A030</Color>
+
+    <!-- Brushes derived from colours -->
+    <SolidColorBrush x:Key="WndBgBrush"        Color="{StaticResource WndBgColor}"/>
+    <SolidColorBrush x:Key="SurfaceBrush"       Color="{StaticResource SurfaceColor}"/>
+    <SolidColorBrush x:Key="CardBgBrush"        Color="{StaticResource CardBgColor}"/>
+    <SolidColorBrush x:Key="HeaderBgBrush"      Color="{StaticResource HeaderBgColor}"/>
+    <SolidColorBrush x:Key="FooterBgBrush"      Color="{StaticResource FooterBgColor}"/>
+    <SolidColorBrush x:Key="InputBgBrush"       Color="{StaticResource InputBgColor}"/>
+    <SolidColorBrush x:Key="InputBgFocusBrush"  Color="{StaticResource InputBgFocusColor}"/>
+    <SolidColorBrush x:Key="DividerBrush"       Color="{StaticResource DividerColor}"/>
+    <SolidColorBrush x:Key="FgPrimaryBrush"     Color="{StaticResource FgPrimaryColor}"/>
+    <SolidColorBrush x:Key="FgSecondaryBrush"   Color="{StaticResource FgSecondaryColor}"/>
+    <SolidColorBrush x:Key="FgMutedBrush"       Color="{StaticResource FgMutedColor}"/>
+    <SolidColorBrush x:Key="AccentBrush"        Color="{StaticResource AccentColor}"/>
+    <SolidColorBrush x:Key="BtnSecBgBrush"      Color="{StaticResource BtnSecBgColor}"/>
+    <SolidColorBrush x:Key="BtnSecHoverBrush"   Color="{StaticResource BtnSecHoverColor}"/>
+    <SolidColorBrush x:Key="TabUnselBrush"      Color="{StaticResource TabUnselColor}"/>
+    <SolidColorBrush x:Key="HintBoxBgBrush"     Color="{StaticResource HintBoxBgColor}"/>
+    <SolidColorBrush x:Key="HintBoxFgBrush"     Color="{StaticResource HintBoxFgColor}"/>
+    <SolidColorBrush x:Key="CaptureBgBrush"     Color="{StaticResource CaptureBgColor}"/>
+    <SolidColorBrush x:Key="CaptureBorderBrush" Color="{StaticResource CaptureBorderColor}"/>
+
+    <!-- HUD colours -->
+    <SolidColorBrush x:Key="HudBgBrush"         Color="#CC000000"/>
+    <SolidColorBrush x:Key="HudFgBrush"         Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="HudSubFgBrush"       Color="#CCCCCC"/>
+    <SolidColorBrush x:Key="HudHintFgBrush"      Color="#AAAAAA"/>
+</ResourceDictionary>

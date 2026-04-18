@@ -1,0 +1,42 @@
+## [Visual Studio]
+.vs/
+[Bb]in/
+[Oo]bj/
+*.user
+*.userosscache
+*.sln.docstates
+
+## [Core]
+.lock-wixobj
+.lastcodeanalysissucceeded
+*.pidb
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+## [Build Results]
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Bb]uild/
+
+## [Environment]
+.env
+.env.test
+.env.production
+
+## [.NET]
+project.lock.json
+project.fragment.lock.json
+artifacts/
+publish/
+dist/
+publish_tiny/
+publish_trimmed/
+publish_final/
+
+## [User Specific Settings]
+settings.json
+*.log

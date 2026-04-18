@@ -1,0 +1,99 @@
+<Window x:Class="ScreenInk.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ScreenInk Overlay"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Focusable="True">
+
+    <!--
+        PreviewKeyDown on the Window tunnels down before any child (including InkCanvas)
+        gets the event, so Esc/Delete/Ctrl+Z/Y all fire reliably even when InkCanvas
+        has focus.
+
+        Z-order (bottom to top):
+          1. InkCanvas   – Pen / Highlighter / ink Eraser
+          2. ShapeCanvas – Arrow / Rect / Circle / Line
+          3. HudBorder   – IsHitTestVisible=False always
+
+        RootGrid.PreviewMouseDown intercepts mouse before InkCanvas/ShapeCanvas
+        for shape-erase hit-testing when Eraser mode is active.
+    -->
+    <Grid x:Name="RootGrid"
+          PreviewMouseDown="RootGrid_PreviewMouseDown"
+          MouseMove="RootGrid_MouseMove">
+
+        <InkCanvas x:Name="InkCanvas"
+                   Background="Transparent"
+                   EditingMode="None"
+                   IsHitTestVisible="False" />
+
+        <Canvas x:Name="ShapeCanvas"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                MouseDown="ShapeCanvas_MouseDown"
+                MouseMove="ShapeCanvas_MouseMove"
+                MouseUp="ShapeCanvas_MouseUp" />
+
+        <!-- HUD – never intercepts input -->
+        <Border x:Name="HudBorder"
+                Background="{DynamicResource HudBgBrush}"
+                VerticalAlignment="Top"
+                HorizontalAlignment="Center"
+                Margin="0,24,0,0"
+                Padding="16,10,16,11"
+                CornerRadius="10"
+                Visibility="Collapsed"
+                IsHitTestVisible="False"
+                UseLayoutRounding="True">
+            <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
+                <!-- Active tool -->
+                <TextBlock x:Name="CurrentToolText"
+                           Text="Tool: Pen"
+                           Foreground="{DynamicResource HudFgBrush}"
+                           FontFamily="Segoe UI"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"
+                           UseLayoutRounding="True"
+                           TextOptions.TextFormattingMode="Display"/>
+                <!-- Keep state -->
+                <TextBlock x:Name="KeepStateText"
+                           Text="Keep: OFF (K)"
+                           Foreground="{DynamicResource HudSubFgBrush}"
+                           FontFamily="Segoe UI"
+                           FontSize="11"
+                           HorizontalAlignment="Center"
+                           Margin="0,2,0,5"
+                           UseLayoutRounding="True"
+                           TextOptions.TextFormattingMode="Display"/>
+                <!-- Separator line -->
+                <Rectangle Height="1" Fill="{DynamicResource HudSubFgBrush}" Opacity="0.25" Margin="0,0,0,5"/>
+                <!-- Tool keys hint -->
+                <TextBlock x:Name="HudInfoKeys"
+                           Text="P · H · A · R · C · L · E · K"
+                           Foreground="{DynamicResource HudHintFgBrush}"
+                           FontFamily="Segoe UI"
+                           FontSize="10"
+                           HorizontalAlignment="Center"
+                           UseLayoutRounding="True"
+                           TextOptions.TextFormattingMode="Display"/>
+                <!-- Action hints -->
+                <TextBlock x:Name="HudInfoShortcuts"
+                           Text="Ctrl+Z · Ctrl+Y · Del · Esc"
+                           Foreground="{DynamicResource HudHintFgBrush}"
+                           FontFamily="Segoe UI"
+                           FontSize="10"
+                           HorizontalAlignment="Center"
+                           Margin="0,1,0,0"
+                           UseLayoutRounding="True"
+                           TextOptions.TextFormattingMode="Display"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
