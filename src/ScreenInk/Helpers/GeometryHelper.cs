@@ -7,32 +7,32 @@ namespace ScreenInk.Helpers
 {
     public static class GeometryHelper
     {
-        // ── Arrow / Line geometry ─────────────────────────────────────────────
-
-        public static Geometry CreateArrowGeometry(Point start, Point end,
-            double headLength = 18, double headWidth = 10)
+        public static Geometry CreateArrowGeometry(Point start, Point end, double thickness)
         {
-            if (start == end) return new PathGeometry();
+            var direction = end - start;
+            var length = direction.Length;
+            if (length < 0.001)
+                return new EllipseGeometry(start, thickness * 0.5, thickness * 0.5);
 
-            double theta = Math.Atan2(end.Y - start.Y, end.X - start.X);
+            direction.Normalize();
+            var normal = new Vector(-direction.Y, direction.X);
 
-            Point pt1 = new Point(
-                end.X - headLength * Math.Cos(theta) + headWidth * Math.Sin(theta),
-                end.Y - headLength * Math.Sin(theta) - headWidth * Math.Cos(theta));
+            double shaftWidth = Math.Max(2.0, thickness);
+            double headLength = Math.Max(18.0, thickness * 4.0);
+            double headWidth = Math.Max(12.0, thickness * 2.5);
+            double usableHeadLength = Math.Min(headLength, Math.Max(thickness * 1.5, length * 0.75));
+            double shaftLength = Math.Max(0.0, length - usableHeadLength);
+            Point headBaseCenter = start + (direction * shaftLength);
 
-            Point pt2 = new Point(
-                end.X - headLength * Math.Cos(theta) - headWidth * Math.Sin(theta),
-                end.Y - headLength * Math.Sin(theta) + headWidth * Math.Cos(theta));
+            var figure = new PathFigure { StartPoint = start + (normal * (shaftWidth / 2.0)), IsClosed = true, IsFilled = true };
+            figure.Segments.Add(new LineSegment(headBaseCenter + (normal * (shaftWidth / 2.0)), true));
+            figure.Segments.Add(new LineSegment(headBaseCenter + (normal * (headWidth / 2.0)), true));
+            figure.Segments.Add(new LineSegment(end, true));
+            figure.Segments.Add(new LineSegment(headBaseCenter - (normal * (headWidth / 2.0)), true));
+            figure.Segments.Add(new LineSegment(headBaseCenter - (normal * (shaftWidth / 2.0)), true));
+            figure.Segments.Add(new LineSegment(start - (normal * (shaftWidth / 2.0)), true));
 
-            var fig = new PathFigure { StartPoint = start, IsClosed = false };
-            fig.Segments.Add(new LineSegment(end, true));
-            fig.Segments.Add(new LineSegment(pt1, true));
-            fig.Segments.Add(new LineSegment(end, false));
-            fig.Segments.Add(new LineSegment(pt2, true));
-
-            var geo = new PathGeometry();
-            geo.Figures.Add(fig);
-            return geo;
+            return new PathGeometry(new[] { figure });
         }
 
         public static Geometry CreateLineGeometry(Point start, Point end)
@@ -44,57 +44,19 @@ namespace ScreenInk.Helpers
             return geo;
         }
 
-        // ── Angle snapping ────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Constrains <paramref name="end"/> to the nearest multiple of
-        /// <paramref name="snapDegrees"/> (default 45°) relative to <paramref name="start"/>.
-        /// </summary>
         public static Point SnapAngle(Point start, Point end, double snapDegrees = 45.0)
         {
             double dx = end.X - start.X;
             double dy = end.Y - start.Y;
             double length = Math.Sqrt(dx * dx + dy * dy);
-            if (length < 1) return end;
+            if (length < 1)
+                return end;
 
             double angle = Math.Atan2(dy, dx) * 180.0 / Math.PI;
             double snapped = Math.Round(angle / snapDegrees) * snapDegrees;
             double rad = snapped * Math.PI / 180.0;
-            return new Point(start.X + length * Math.Cos(rad),
-                             start.Y + length * Math.Sin(rad));
+            return new Point(start.X + length * Math.Cos(rad), start.Y + length * Math.Sin(rad));
         }
-
-        // ── Shape hit testing ─────────────────────────────────────────────────
-
-        /// <summary>
-        /// Returns true if <paramref name="pos"/> is within <paramref name="tolerance"/>
-        /// pixels of the line segment from <paramref name="a"/> to <paramref name="b"/>.
-        /// </summary>
-        public static bool HitTestSegment(Point a, Point b, Point pos, double tolerance)
-        {
-            double dx = b.X - a.X;
-            double dy = b.Y - a.Y;
-            double lenSq = dx * dx + dy * dy;
-            double dist;
-
-            if (lenSq < 0.001)
-            {
-                // Degenerate segment — treat as a point.
-                dist = Math.Sqrt((pos.X - a.X) * (pos.X - a.X) + (pos.Y - a.Y) * (pos.Y - a.Y));
-            }
-            else
-            {
-                double t = ((pos.X - a.X) * dx + (pos.Y - a.Y) * dy) / lenSq;
-                t = Math.Max(0, Math.Min(1, t));
-                double cx = a.X + t * dx;
-                double cy = a.Y + t * dy;
-                dist = Math.Sqrt((pos.X - cx) * (pos.X - cx) + (pos.Y - cy) * (pos.Y - cy));
-            }
-
-            return dist <= tolerance;
-        }
-
-        // ── Geometry helpers ──────────────────────────────────────────────────
 
         public static Rect GetPerfectCircleRect(Point start, Point end)
         {
@@ -113,6 +75,32 @@ namespace ScreenInk.Helpers
             double w = Math.Abs(start.X - end.X);
             double h = Math.Abs(start.Y - end.Y);
             return new Rect(x, y, w, h);
+        }
+
+        public static Point ScalePoint(Point point, Rect fromBounds, Rect toBounds)
+        {
+            double xRatio = fromBounds.Width < 1 ? 0.5 : (point.X - fromBounds.X) / fromBounds.Width;
+            double yRatio = fromBounds.Height < 1 ? 0.5 : (point.Y - fromBounds.Y) / fromBounds.Height;
+
+            return new Point(
+                toBounds.X + (toBounds.Width * xRatio),
+                toBounds.Y + (toBounds.Height * yRatio));
+        }
+
+        public static Rect NormalizeRect(Rect rect)
+        {
+            return new Rect(
+                Math.Min(rect.Left, rect.Right),
+                Math.Min(rect.Top, rect.Bottom),
+                Math.Abs(rect.Width),
+                Math.Abs(rect.Height));
+        }
+
+        public static Rect ScaleRect(Rect rect, Rect fromBounds, Rect toBounds)
+        {
+            var topLeft = ScalePoint(rect.TopLeft, fromBounds, toBounds);
+            var bottomRight = ScalePoint(rect.BottomRight, fromBounds, toBounds);
+            return NormalizeRect(new Rect(topLeft, bottomRight));
         }
     }
 }

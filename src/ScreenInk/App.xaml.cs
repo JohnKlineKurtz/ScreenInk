@@ -8,15 +8,17 @@ namespace ScreenInk
 {
     public partial class App : System.Windows.Application
     {
-        private Mutex _singleInstanceMutex;
-        private TrayService _trayService;
-        private GlobalHotkeyService _hotkeyService;
-        private OverlayManager _overlayManager;
-        private SettingsService _settingsService;
-        private StartupService _startupService;
-        
+        private Mutex _singleInstanceMutex = null!;
+        private TrayService _trayService = null!;
+        private GlobalHotkeyService _hotkeyService = null!;
+        private OverlayManager _overlayManager = null!;
+        private SettingsService _settingsService = null!;
+        private StartupService _startupService = null!;
+        private SettingsWindow? _settingsWindow;
+
         private int _mainHotkeyId = -1;
         private int _settingsHotkeyId = -1;
+        private int _freezeHotkeyId = -1;
 
         private void Application_Startup(object sender, StartupEventArgs e)
         {
@@ -36,13 +38,9 @@ namespace ScreenInk
                 _startupService = new StartupService();
 
                 if (_settingsService.CurrentSettings.LaunchAtStartup)
-                {
                     _startupService.EnableStartup();
-                }
 
                 _overlayManager = new OverlayManager(_settingsService);
-
-                // Apply persisted theme before any window opens
                 ApplyTheme(_settingsService.CurrentSettings.Theme);
 
                 _trayService = new TrayService(_settingsService, _startupService);
@@ -53,7 +51,7 @@ namespace ScreenInk
 
                 _hotkeyService = new GlobalHotkeyService();
                 RegisterMainHotkey();
-                
+
                 LoggingService.Log("App started successfully.");
             }
             catch (Exception ex)
@@ -70,14 +68,30 @@ namespace ScreenInk
             {
                 if (_mainHotkeyId != -1) _hotkeyService.UnregisterKey(_mainHotkeyId);
                 if (_settingsHotkeyId != -1) _hotkeyService.UnregisterKey(_settingsHotkeyId);
+                if (_freezeHotkeyId != -1) _hotkeyService.UnregisterKey(_freezeHotkeyId);
 
                 var settings = _settingsService.CurrentSettings;
-                
+
                 _mainHotkeyId = _hotkeyService.RegisterKey(settings.MainHotkeyModifiers, settings.MainHotkeyKey, () => _overlayManager.ToggleDrawMode());
                 if (_mainHotkeyId == -1) LoggingService.Log("Failed to register main hotkey.");
 
-                _settingsHotkeyId = _hotkeyService.RegisterKey(settings.SettingsHotkeyModifiers, settings.SettingsHotkeyKey, () => OpenSettings());
+                _settingsHotkeyId = _hotkeyService.RegisterKey(settings.SettingsHotkeyModifiers, settings.SettingsHotkeyKey, OpenSettings);
                 if (_settingsHotkeyId == -1) LoggingService.Log("Failed to register settings hotkey.");
+
+                _freezeHotkeyId = _hotkeyService.RegisterKey(settings.FreezeHotkeyModifiers, settings.FreezeHotkeyKey, () => _overlayManager.ToggleFreezeMode());
+                if (_freezeHotkeyId == -1) LoggingService.Log("Failed to register freeze hotkey.");
+            }
+            catch (Exception ex)
+            {
+                LoggingService.LogError(ex);
+            }
+        }
+
+        public void ApplyOverlayUiSettings()
+        {
+            try
+            {
+                _overlayManager?.ApplyHudPreferences();
             }
             catch (Exception ex)
             {
@@ -87,12 +101,22 @@ namespace ScreenInk
 
         private void OpenSettings()
         {
-            // First run on UI thread to ensure it's top
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
-                var settingsWindow = new SettingsWindow(_settingsService, this);
-                settingsWindow.Show();
-                settingsWindow.Activate();
+                if (_settingsWindow != null)
+                {
+                    if (_settingsWindow.WindowState == WindowState.Minimized)
+                        _settingsWindow.WindowState = WindowState.Normal;
+
+                    _settingsWindow.Activate();
+                    _settingsWindow.Focus();
+                    return;
+                }
+
+                _settingsWindow = new SettingsWindow(_settingsService, this);
+                _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+                _settingsWindow.Show();
+                _settingsWindow.Activate();
             });
         }
 
@@ -105,16 +129,11 @@ namespace ScreenInk
             _singleInstanceMutex?.Dispose();
         }
 
-        /// <summary>
-        /// Swaps the first merged ResourceDictionary entry (the theme) at runtime.
-        /// theme: "Light" | "Dark" | "System" (falls back to Windows dark-mode detection).
-        /// </summary>
         public static void ApplyTheme(string theme)
         {
             string source;
             if (theme == "System")
             {
-                // Detect Windows dark-mode via registry
                 bool isDarkMode = IsWindowsDarkMode();
                 source = isDarkMode ? "Themes/DarkTheme.xaml" : "Themes/LightTheme.xaml";
             }
@@ -127,6 +146,7 @@ namespace ScreenInk
             {
                 Source = new Uri(source, UriKind.Relative)
             };
+
             var merged = System.Windows.Application.Current.Resources.MergedDictionaries;
             if (merged.Count > 0)
                 merged[0] = newDict;
@@ -138,12 +158,14 @@ namespace ScreenInk
         {
             try
             {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
                 var val = key?.GetValue("AppsUseLightTheme");
                 return val is int i && i == 0;
             }
-            catch { return false; }
+            catch
+            {
+                return false;
+            }
         }
     }
 }

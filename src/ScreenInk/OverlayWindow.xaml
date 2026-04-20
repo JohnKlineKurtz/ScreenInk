@@ -7,88 +7,168 @@
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
         Loaded="Window_Loaded"
         PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseWheel="Window_PreviewMouseWheel"
+        PreviewMouseMove="Window_PreviewMouseMove"
         Focusable="True">
 
-    <!--
-        PreviewKeyDown on the Window tunnels down before any child (including InkCanvas)
-        gets the event, so Esc/Delete/Ctrl+Z/Y all fire reliably even when InkCanvas
-        has focus.
+    <Grid x:Name="RootGrid" Background="Transparent">
+        <Image x:Name="FrozenBackgroundImage"
+               Stretch="Fill"
+               Visibility="Collapsed"
+               IsHitTestVisible="False" />
 
-        Z-order (bottom to top):
-          1. InkCanvas   – Pen / Highlighter / ink Eraser
-          2. ShapeCanvas – Arrow / Rect / Circle / Line
-          3. HudBorder   – IsHitTestVisible=False always
+        <Grid x:Name="PresentationRoot" Background="Transparent">
+            <Path x:Name="SpotlightMask"
+                  Visibility="Collapsed"
+                  Fill="#99000000"
+                  IsHitTestVisible="False" />
 
-        RootGrid.PreviewMouseDown intercepts mouse before InkCanvas/ShapeCanvas
-        for shape-erase hit-testing when Eraser mode is active.
-    -->
-    <Grid x:Name="RootGrid"
-          PreviewMouseDown="RootGrid_PreviewMouseDown"
-          MouseMove="RootGrid_MouseMove">
+            <InkCanvas x:Name="HighlighterCanvas"
+                       Background="Transparent"
+                       EditingMode="None"
+                       IsHitTestVisible="False" />
 
-        <InkCanvas x:Name="InkCanvas"
-                   Background="Transparent"
-                   EditingMode="None"
-                   IsHitTestVisible="False" />
+            <InkCanvas x:Name="PenCanvas"
+                       Background="Transparent"
+                       EditingMode="None"
+                       IsHitTestVisible="False" />
 
-        <Canvas x:Name="ShapeCanvas"
+            <Canvas x:Name="RectangleLayer"
+                    Background="Transparent"
+                    IsHitTestVisible="False" />
+
+            <Canvas x:Name="CircleLayer"
+                    Background="Transparent"
+                    IsHitTestVisible="False" />
+
+            <Canvas x:Name="LineLayer"
+                    Background="Transparent"
+                    IsHitTestVisible="False" />
+
+            <Canvas x:Name="ArrowLayer"
+                    Background="Transparent"
+                    IsHitTestVisible="False" />
+
+            <Canvas x:Name="TextLayer"
+                    Background="Transparent"
+                    IsHitTestVisible="False" />
+        </Grid>
+
+        <Canvas x:Name="SelectionCanvas"
+                Background="Transparent"
+                IsHitTestVisible="False">
+            <Rectangle x:Name="MarqueeSelectionBox"
+                       Visibility="Collapsed"
+                       Stroke="#FF5DA9FF"
+                       StrokeThickness="1.25"
+                       StrokeDashArray="2,2"
+                       Fill="#403D8BFF" />
+            <Rectangle x:Name="SelectionBorder"
+                       Visibility="Collapsed"
+                       Stroke="White"
+                       StrokeThickness="1.5"
+                       StrokeDashArray="5,3"
+                       Fill="#08000000" />
+            <Rectangle x:Name="ResizeHandle"
+                       Visibility="Collapsed"
+                       Width="12"
+                       Height="12"
+                       RadiusX="2"
+                       RadiusY="2"
+                       Stroke="White"
+                       StrokeThickness="1"
+                       Fill="{DynamicResource AccentBrush}" />
+        </Canvas>
+
+        <Canvas x:Name="PreviewCanvas"
+                Background="Transparent"
+                IsHitTestVisible="False" />
+
+        <Canvas x:Name="InputCanvas"
                 Background="Transparent"
                 IsHitTestVisible="False"
-                MouseDown="ShapeCanvas_MouseDown"
-                MouseMove="ShapeCanvas_MouseMove"
-                MouseUp="ShapeCanvas_MouseUp" />
+                MouseDown="InputCanvas_MouseDown"
+                MouseMove="InputCanvas_MouseMove"
+                MouseUp="InputCanvas_MouseUp" />
 
-        <!-- HUD – never intercepts input -->
         <Border x:Name="HudBorder"
                 Background="{DynamicResource HudBgBrush}"
                 VerticalAlignment="Top"
                 HorizontalAlignment="Center"
                 Margin="0,24,0,0"
-                Padding="16,10,16,11"
+                Padding="18,12,18,13"
                 CornerRadius="10"
                 Visibility="Collapsed"
                 IsHitTestVisible="False"
-                UseLayoutRounding="True">
-            <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
-                <!-- Active tool -->
+                UseLayoutRounding="True"
+                TextOptions.TextHintingMode="Fixed"
+                TextOptions.TextRenderingMode="Grayscale"
+                RenderOptions.ClearTypeHint="Enabled">
+            <StackPanel x:Name="HudStackPanel" Orientation="Vertical" HorizontalAlignment="Center">
+                <TextBlock x:Name="ModeStateText"
+                           Text="Mode: Live"
+                           Foreground="{DynamicResource HudSubFgBrush}"
+                           FontFamily="Segoe UI"
+                           FontSize="12"
+                           HorizontalAlignment="Center"
+                           UseLayoutRounding="True"
+                           TextOptions.TextFormattingMode="Display"/>
                 <TextBlock x:Name="CurrentToolText"
                            Text="Tool: Pen"
                            Foreground="{DynamicResource HudFgBrush}"
                            FontFamily="Segoe UI"
-                           FontSize="13"
+                           FontSize="15"
                            FontWeight="SemiBold"
                            HorizontalAlignment="Center"
+                            Margin="0,1,0,0"
                            UseLayoutRounding="True"
                            TextOptions.TextFormattingMode="Display"/>
-                <!-- Keep state -->
+                <TextBlock x:Name="CurrentColorText"
+                           Text="Color: #FF0000"
+                           Foreground="{DynamicResource HudSubFgBrush}"
+                           FontFamily="Segoe UI"
+                           FontSize="12"
+                           HorizontalAlignment="Center"
+                           Margin="0,2,0,0"
+                           UseLayoutRounding="True"
+                           TextOptions.TextFormattingMode="Display"/>
+                <TextBlock x:Name="LayerPriorityText"
+                           Text="Layer: 60"
+                           Foreground="{DynamicResource HudSubFgBrush}"
+                           FontFamily="Segoe UI"
+                           FontSize="12"
+                           HorizontalAlignment="Center"
+                           Margin="0,2,0,0"
+                           UseLayoutRounding="True"
+                           TextOptions.TextFormattingMode="Display"/>
                 <TextBlock x:Name="KeepStateText"
                            Text="Keep: OFF (K)"
                            Foreground="{DynamicResource HudSubFgBrush}"
                            FontFamily="Segoe UI"
-                           FontSize="11"
+                           FontSize="12"
                            HorizontalAlignment="Center"
                            Margin="0,2,0,5"
                            UseLayoutRounding="True"
                            TextOptions.TextFormattingMode="Display"/>
-                <!-- Separator line -->
-                <Rectangle Height="1" Fill="{DynamicResource HudSubFgBrush}" Opacity="0.25" Margin="0,0,0,5"/>
-                <!-- Tool keys hint -->
+                <Rectangle x:Name="HudDivider" Height="1" Fill="{DynamicResource HudSubFgBrush}" Opacity="0.25" Margin="0,0,0,5"/>
                 <TextBlock x:Name="HudInfoKeys"
-                           Text="P · H · A · R · C · L · E · K"
+                           Text="V | P | H | T | A | R | C | L | E | Q | K"
                            Foreground="{DynamicResource HudHintFgBrush}"
                            FontFamily="Segoe UI"
-                           FontSize="10"
+                           FontSize="11"
                            HorizontalAlignment="Center"
                            UseLayoutRounding="True"
                            TextOptions.TextFormattingMode="Display"/>
-                <!-- Action hints -->
                 <TextBlock x:Name="HudInfoShortcuts"
-                           Text="Ctrl+Z · Ctrl+Y · Del · Esc"
+                           Text="Ctrl+Z | Ctrl+Y | Ctrl+C | Ctrl+Shift+S | Del | Esc"
                            Foreground="{DynamicResource HudHintFgBrush}"
                            FontFamily="Segoe UI"
-                           FontSize="10"
+                           FontSize="11"
                            HorizontalAlignment="Center"
                            Margin="0,1,0,0"
                            UseLayoutRounding="True"

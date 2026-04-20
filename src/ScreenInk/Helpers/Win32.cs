@@ -16,6 +16,7 @@ namespace ScreenInk.Helpers
         public const uint SWP_NOMOVE = 0x0002;
         public const uint SWP_NOSIZE = 0x0001;
         public const uint SWP_SHOWWINDOW = 0x0040;
+        public const int MW_FILTERMODE_EXCLUDE = 0;
 
         [DllImport("user32.dll")]
         public static extern int GetWindowLong(IntPtr hwnd, int index);
@@ -31,5 +32,14 @@ namespace ScreenInk.Helpers
         
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("Magnification.dll", SetLastError = true)]
+        public static extern bool MagInitialize();
+
+        [DllImport("Magnification.dll", SetLastError = true)]
+        public static extern bool MagUninitialize();
+
+        [DllImport("Magnification.dll", SetLastError = true)]
+        public static extern bool MagSetFullscreenTransform(float magLevel, int xOffset, int yOffset);
     }
 }

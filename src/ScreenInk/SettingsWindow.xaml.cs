@@ -4,115 +4,158 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using ScreenInk.Models;
 using ScreenInk.Services;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxResult = System.Windows.MessageBoxResult;
 using Button = System.Windows.Controls.Button;
+using ComboBox = System.Windows.Controls.ComboBox;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
+using SolidColorBrush = System.Windows.Media.SolidColorBrush;
+using WinForms = System.Windows.Forms;
 
 namespace ScreenInk
 {
     public partial class SettingsWindow : Window
     {
+        private enum ColorTarget { Pen, Highlighter, ShapeOutline, ShapeFill, Text }
+
         private readonly SettingsService _settingsService;
         private readonly App? _app;
-
-        // ─── Pending captured values (applied on Save) ────────────────────────
+        private readonly Dictionary<string, Key> _pendingToolKeys = new();
+        private Button? _capturingGlobalBtn;
+        private Button? _capturingToolBtn;
         private uint _pendingMainMod;
         private uint _pendingMainKey;
         private uint _pendingSetMod;
         private uint _pendingSetKey;
-
-        // Tool keys indexed by tag name
-        private readonly Dictionary<string, Key> _pendingToolKeys = new();
-
-        // Which global button is currently in capture mode (null = none)
-        private Button? _capturingGlobalBtn;
-
-        // Whether a tool button is in capture mode
-        private Button? _capturingToolBtn;
+        private uint _pendingFreezeMod;
+        private uint _pendingFreezeKey;
+        private Color _pendingPenColor;
+        private Color _pendingHighlighterColor;
+        private Color _pendingShapeColor;
+        private Color _pendingFillColor;
+        private Color _pendingTextColor;
+        private Color _pickerColor;
+        private ColorTarget? _activeColorTarget;
+        private bool _updatingPickerControls;
 
         public SettingsWindow(SettingsService settingsService, App? app = null)
         {
             InitializeComponent();
             _settingsService = settingsService;
             _app = app;
-
             LoadSettings();
-
-            // Esc inside this window cancels capture, not closes window
-            this.PreviewKeyDown += Window_PreviewKeyDown;
+            PreviewKeyDown += Window_PreviewKeyDown;
         }
 
-        // ── Load ─────────────────────────────────────────────────────────────
+        private static Color ParseColor(string value, Color fallback)
+        {
+            try { return (Color)ColorConverter.ConvertFromString(value); }
+            catch { return fallback; }
+        }
 
         private void LoadSettings()
         {
             var s = _settingsService.CurrentSettings;
-
-            // General
-            ChkShowHud.IsChecked    = s.ShowHud;
+            ChkShowHud.IsChecked = s.ShowHud;
             ChkDefaultKeep.IsChecked = s.DefaultKeepMode;
-            SelectThemeCombo(s.Theme);
+            ChkFadeOut.IsChecked = s.EnableFadeOut;
+            SelectComboByTag(CmbFadeSeconds, s.FadeOutSeconds.ToString());
+            SelectComboByTag(CmbTheme, s.Theme);
+            SelectComboByTag(CmbHudTheme, s.ToolUiTheme);
+            SelectComboByTag(CmbShapeFillMode, s.ShapeFillMode.ToString());
 
-            // Colors / thickness
-            TxtPenColor.Text          = s.PenColorHex;
-            SldPenThickness.Value     = s.PenThickness;
-            TxtHighlighterColor.Text  = s.HighlighterColorHex;
+            _pendingPenColor = ParseColor(s.PenColorHex, Colors.Red);
+            _pendingHighlighterColor = ParseColor(s.HighlighterColorHex, Color.FromArgb(128, 255, 255, 0));
+            _pendingShapeColor = ParseColor(s.ShapeColorHex, Colors.DodgerBlue);
+            _pendingFillColor = ParseColor(s.ShapeFillColorHex, Color.FromArgb(64, 0, 191, 255));
+            _pendingTextColor = ParseColor(s.TextColorHex, Colors.White);
+            RefreshColorButtons();
+            CloseColorPicker();
+
+            SldPenThickness.Value = s.PenThickness;
             SldHighlighterThickness.Value = s.HighlighterThickness;
-            TxtShapeColor.Text        = s.ShapeColorHex;
-            SldShapeThickness.Value   = s.ShapeThickness;
+            SldShapeThickness.Value = s.ShapeThickness;
+            SldTextSize.Value = s.TextFontSize;
+            ChkTextBold.IsChecked = s.TextBold;
+            SldSpotlightRadius.Value = s.SpotlightRadius;
+            SldSpotlightOpacity.Value = s.SpotlightOpacity;
+            SldHudScale.Value = Math.Clamp(s.ToolUiScale, 0.8, 2.0);
 
-            // Global hotkeys — copy into pending
             _pendingMainMod = s.MainHotkeyModifiers;
             _pendingMainKey = s.MainHotkeyKey;
-            _pendingSetMod  = s.SettingsHotkeyModifiers;
-            _pendingSetKey  = s.SettingsHotkeyKey;
-
+            _pendingSetMod = s.SettingsHotkeyModifiers;
+            _pendingSetKey = s.SettingsHotkeyKey;
+            _pendingFreezeMod = s.FreezeHotkeyModifiers;
+            _pendingFreezeKey = s.FreezeHotkeyKey;
             RefreshGlobalLabels();
 
-            // Tool keys
-            _pendingToolKeys["Pen"]   = s.KeyPen;
-            _pendingToolKeys["Hi"]    = s.KeyHighlighter;
+            _pendingToolKeys["Selection"] = s.KeySelection;
+            _pendingToolKeys["Pen"] = s.KeyPen;
+            _pendingToolKeys["Hi"] = s.KeyHighlighter;
+            _pendingToolKeys["Text"] = s.KeyText;
             _pendingToolKeys["Arrow"] = s.KeyArrow;
-            _pendingToolKeys["Rect"]  = s.KeyRectangle;
-            _pendingToolKeys["Circle"]= s.KeyCircle;
-            _pendingToolKeys["Line"]  = s.KeyLine;
+            _pendingToolKeys["Rect"] = s.KeyRectangle;
+            _pendingToolKeys["Circle"] = s.KeyCircle;
+            _pendingToolKeys["Line"] = s.KeyLine;
             _pendingToolKeys["Erase"] = s.KeyEraser;
-            _pendingToolKeys["Keep"]  = s.KeyKeepToggle;
-
+            _pendingToolKeys["Spot"] = s.KeySpotlight;
+            _pendingToolKeys["Keep"] = s.KeyKeepToggle;
+            _pendingToolKeys["Paste"] = s.KeyPaste;
+            _pendingToolKeys["Hud"] = s.KeyHudToggle;
+            _pendingToolKeys["ZoomSnapshot"] = s.KeyZoomSnapshot;
+            _pendingToolKeys["ZoomLive"] = s.KeyZoomLive;
             RefreshToolLabels();
         }
 
-        private void SelectThemeCombo(string theme)
+        private static void SelectComboByTag(ComboBox comboBox, string tag)
         {
-            foreach (ComboBoxItem item in CmbTheme.Items)
-                if ((string)item.Tag == theme) { CmbTheme.SelectedItem = item; return; }
-            CmbTheme.SelectedIndex = 0;
+            foreach (ComboBoxItem item in comboBox.Items)
+                if ((string)item.Tag == tag) { comboBox.SelectedItem = item; return; }
+            if (comboBox.Items.Count > 0) comboBox.SelectedIndex = 0;
         }
 
-        // ── Label helpers ─────────────────────────────────────────────────────
+        private void RefreshColorButtons()
+        {
+            ApplyColorPreview(PenColorPreview, _pendingPenColor); PenColorValue.Text = FormatColorLabel(_pendingPenColor, false);
+            ApplyColorPreview(HighlighterColorPreview, _pendingHighlighterColor); HighlighterColorValue.Text = FormatColorLabel(_pendingHighlighterColor, true);
+            ApplyColorPreview(ShapeColorPreview, _pendingShapeColor); ShapeColorValue.Text = FormatColorLabel(_pendingShapeColor, false);
+            ApplyColorPreview(FillColorPreview, _pendingFillColor); FillColorValue.Text = FormatColorLabel(_pendingFillColor, true);
+            ApplyColorPreview(TextColorPreview, _pendingTextColor); TextColorValue.Text = FormatColorLabel(_pendingTextColor, false);
+        }
+
+        private static void ApplyColorPreview(Border border, Color color) => border.Background = new SolidColorBrush(color);
+        private static string FormatColorLabel(Color color, bool includeAlpha) => includeAlpha ? $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}" : $"RGB {color.R}, {color.G}, {color.B}";
 
         private void RefreshGlobalLabels()
         {
-            BtnCaptureMain.Content     = FormatGlobal(_pendingMainMod, _pendingMainKey);
+            BtnCaptureMain.Content = FormatGlobal(_pendingMainMod, _pendingMainKey);
             BtnCaptureSettings.Content = FormatGlobal(_pendingSetMod, _pendingSetKey);
+            BtnCaptureFreeze.Content = FormatGlobal(_pendingFreezeMod, _pendingFreezeKey);
         }
 
         private void RefreshToolLabels()
         {
-            BtnCapturePen.Content   = FormatKey(_pendingToolKeys.GetValueOrDefault("Pen",   Key.P));
-            BtnCaptureHi.Content    = FormatKey(_pendingToolKeys.GetValueOrDefault("Hi",    Key.H));
-            BtnCaptureArr.Content   = FormatKey(_pendingToolKeys.GetValueOrDefault("Arrow", Key.A));
-            BtnCaptureRec.Content   = FormatKey(_pendingToolKeys.GetValueOrDefault("Rect",  Key.R));
-            BtnCaptureCirc.Content  = FormatKey(_pendingToolKeys.GetValueOrDefault("Circle",Key.C));
-            BtnCaptureLine.Content  = FormatKey(_pendingToolKeys.GetValueOrDefault("Line",  Key.L));
-            BtnCaptureErase.Content = FormatKey(_pendingToolKeys.GetValueOrDefault("Erase", Key.E));
-            BtnCaptureKeep.Content  = FormatKey(_pendingToolKeys.GetValueOrDefault("Keep",  Key.K));
+            BtnCaptureSelection.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Selection", Key.V));
+            BtnCapturePen.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Pen", Key.P));
+            BtnCaptureHi.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Hi", Key.H));
+            BtnCaptureText.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Text", Key.T));
+            BtnCaptureArr.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Arrow", Key.A));
+            BtnCaptureRec.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Rect", Key.R));
+            BtnCaptureCirc.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Circle", Key.C));
+            BtnCaptureLine.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Line", Key.L));
+            BtnCaptureErase.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Erase", Key.E));
+            BtnCaptureSpot.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Spot", Key.Q));
+            BtnCaptureKeep.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Keep", Key.K));
+            BtnCapturePaste.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Paste", Key.V));
+            BtnCaptureHud.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("Hud", Key.U));
+            BtnCaptureZoomSnapshot.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("ZoomSnapshot", Key.X));
+            BtnCaptureZoomLive.Content = FriendlyKeyName(_pendingToolKeys.GetValueOrDefault("ZoomLive", Key.M));
         }
-
-        // ── Friendly format helpers ───────────────────────────────────────────
 
         private static string FormatGlobal(uint mods, uint vk)
         {
@@ -124,232 +167,229 @@ namespace ScreenInk
             return sb.ToString();
         }
 
-        private static string FormatKey(Key k) => FriendlyKeyName(k);
-
         private static string FriendlyKeyName(Key k) => k switch
         {
-            Key.D0 => "0", Key.D1 => "1", Key.D2 => "2", Key.D3 => "3",
-            Key.D4 => "4", Key.D5 => "5", Key.D6 => "6", Key.D7 => "7",
-            Key.D8 => "8", Key.D9 => "9",
-            Key.OemPeriod     => ".",  Key.OemComma      => ",",
-            Key.OemSemicolon  => ";",  Key.OemQuestion   => "?",
-            Key.OemOpenBrackets => "[", Key.OemCloseBrackets => "]",
-            Key.OemMinus      => "-",  Key.OemPlus       => "=",
-            Key.Space         => "Space",
-            Key.Delete        => "Delete",
-            Key.Back          => "Backspace",
-            _ => k.ToString()
+            Key.D0 => "0", Key.D1 => "1", Key.D2 => "2", Key.D3 => "3", Key.D4 => "4",
+            Key.D5 => "5", Key.D6 => "6", Key.D7 => "7", Key.D8 => "8", Key.D9 => "9",
+            Key.OemOpenBrackets => "[", Key.OemCloseBrackets => "]", Key.OemMinus => "-", Key.OemPlus => "=",
+            Key.Space => "Space", Key.Delete => "Delete", _ => k.ToString()
         };
 
         private static string VkToFriendly(uint vk) => vk switch
         {
-            0x41 => "A", 0x42 => "B", 0x43 => "C", 0x44 => "D", 0x45 => "E",
-            0x46 => "F", 0x47 => "G", 0x48 => "H", 0x49 => "I", 0x4A => "J",
-            0x4B => "K", 0x4C => "L", 0x4D => "M", 0x4E => "N", 0x4F => "O",
-            0x50 => "P", 0x51 => "Q", 0x52 => "R", 0x53 => "S", 0x54 => "T",
-            0x55 => "U", 0x56 => "V", 0x57 => "W", 0x58 => "X", 0x59 => "Y",
-            0x5A => "Z",
-            0x30 => "0", 0x31 => "1", 0x32 => "2", 0x33 => "3", 0x34 => "4",
-            0x35 => "5", 0x36 => "6", 0x37 => "7", 0x38 => "8", 0x39 => "9",
-            0x70 => "F1",  0x71 => "F2",  0x72 => "F3",  0x73 => "F4",
-            0x74 => "F5",  0x75 => "F6",  0x76 => "F7",  0x77 => "F8",
-            0x78 => "F9",  0x79 => "F10", 0x7A => "F11", 0x7B => "F12",
-            0x20 => "Space", 0x2E => "Delete",
-            _ => $"0x{vk:X2}"
+            >= 0x41 and <= 0x5A => ((char)vk).ToString(),
+            >= 0x30 and <= 0x39 => ((char)vk).ToString(),
+            0x20 => "Space", 0x2E => "Delete", _ => $"0x{vk:X2}"
         };
-
-        // ── Global capture handlers ───────────────────────────────────────────
 
         private void CaptureGlobal_Click(object sender, RoutedEventArgs e)
         {
             var btn = (Button)sender;
-            EnterGlobalCapture(btn);
+            if (_capturingGlobalBtn == btn) { ExitGlobalCapture(); return; }
+            _capturingGlobalBtn = btn; btn.Content = "Press shortcut..."; btn.Focus();
         }
 
-        private void EnterGlobalCapture(Button btn)
-        {
-            if (_capturingGlobalBtn == btn)
-            {
-                ExitGlobalCapture();
-                return;
-            }
-            _capturingGlobalBtn = btn;
-            btn.Content = "Press shortcut…";
-            btn.Focus();
-        }
-
-        private void ExitGlobalCapture()
-        {
-            _capturingGlobalBtn = null;
-            RefreshGlobalLabels();
-        }
+        private void ExitGlobalCapture() { _capturingGlobalBtn = null; RefreshGlobalLabels(); }
 
         private void CaptureGlobal_KeyDown(object sender, KeyEventArgs e)
         {
             if (_capturingGlobalBtn != sender) return;
-
             e.Handled = true;
-
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
-
-            // Esc cancels
             if (key == Key.Escape) { ExitGlobalCapture(); return; }
-
-            // Ignore lone modifier presses
-            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
-                     or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
-                return;
-
-            // Build modifiers
-            uint mods = 0;
-            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) mods |= 2;
-            if ((Keyboard.Modifiers & ModifierKeys.Alt)     != 0) mods |= 1;
-            if ((Keyboard.Modifiers & ModifierKeys.Shift)   != 0) mods |= 4;
-
-            // Require at least one modifier for global hotkeys
-            if (mods == 0) return;
-
+            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
+            uint mods = 0; if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) mods |= 2; if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0) mods |= 1; if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) mods |= 4; if (mods == 0) return;
             uint vk = (uint)KeyInterop.VirtualKeyFromKey(key);
-
-            var tag = (string)_capturingGlobalBtn.Tag;
-            if (tag == "Main")    { _pendingMainMod = mods; _pendingMainKey = vk; }
-            else                  { _pendingSetMod  = mods; _pendingSetKey  = vk; }
-
+            switch ((string)_capturingGlobalBtn.Tag)
+            {
+                case "Main": _pendingMainMod = mods; _pendingMainKey = vk; break;
+                case "Settings": _pendingSetMod = mods; _pendingSetKey = vk; break;
+                case "Freeze": _pendingFreezeMod = mods; _pendingFreezeKey = vk; break;
+            }
             ExitGlobalCapture();
         }
-
-        // ── Tool key capture handlers ─────────────────────────────────────────
 
         private void CaptureTool_Click(object sender, RoutedEventArgs e)
         {
             var btn = (Button)sender;
             if (_capturingToolBtn == btn) { ExitToolCapture(); return; }
-            _capturingToolBtn = btn;
-            btn.Content = "Press key…";
-            btn.Focus();
+            _capturingToolBtn = btn; btn.Content = "Press key..."; btn.Focus();
         }
 
-        private void ExitToolCapture()
-        {
-            _capturingToolBtn = null;
-            RefreshToolLabels();
-        }
+        private void ExitToolCapture() { _capturingToolBtn = null; RefreshToolLabels(); }
 
         private void CaptureTool_KeyDown(object sender, KeyEventArgs e)
         {
             if (_capturingToolBtn != sender) return;
-
             e.Handled = true;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
-
-            // Esc cancels
             if (key == Key.Escape) { ExitToolCapture(); return; }
-
-            // Ignore lone modifiers
-            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
-                     or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
-                return;
-
-            var tag = (string)_capturingToolBtn.Tag;
-            _pendingToolKeys[tag] = key;
+            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
+            _pendingToolKeys[(string)_capturingToolBtn.Tag] = key;
             ExitToolCapture();
         }
 
-        // Window-level Esc: cancel any active capture first; close only if none
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape)
-            {
-                if (_capturingGlobalBtn != null) { ExitGlobalCapture(); e.Handled = true; return; }
-                if (_capturingToolBtn   != null) { ExitToolCapture();   e.Handled = true; return; }
-                // Neither active — let Esc propagate to close the window
-            }
+            if (e.Key != Key.Escape) return;
+            if (_capturingGlobalBtn != null) { ExitGlobalCapture(); e.Handled = true; return; }
+            if (_capturingToolBtn != null) { ExitToolCapture(); e.Handled = true; return; }
+            if (ColorPickerPanel.Visibility == Visibility.Visible) { CloseColorPicker(); e.Handled = true; }
         }
-
-        // ── Theme live preview ────────────────────────────────────────────────
 
         private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            var tag = (CmbTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "Dark";
-            App.ApplyTheme(tag);
+            App.ApplyTheme((CmbTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "Dark");
+        }
+        private void BtnPenColor_Click(object sender, RoutedEventArgs e) => OpenColorPicker(ColorTarget.Pen);
+        private void BtnHighlighterColor_Click(object sender, RoutedEventArgs e) => OpenColorPicker(ColorTarget.Highlighter);
+        private void BtnShapeColor_Click(object sender, RoutedEventArgs e) => OpenColorPicker(ColorTarget.ShapeOutline);
+        private void BtnFillColor_Click(object sender, RoutedEventArgs e) => OpenColorPicker(ColorTarget.ShapeFill);
+        private void BtnTextColor_Click(object sender, RoutedEventArgs e) => OpenColorPicker(ColorTarget.Text);
+
+        private void OpenColorPicker(ColorTarget target)
+        {
+            _activeColorTarget = target;
+            _pickerColor = target switch
+            {
+                ColorTarget.Pen => _pendingPenColor,
+                ColorTarget.Highlighter => _pendingHighlighterColor,
+                ColorTarget.ShapeOutline => _pendingShapeColor,
+                ColorTarget.ShapeFill => _pendingFillColor,
+                _ => _pendingTextColor
+            };
+            PickerTitleText.Text = target switch
+            {
+                ColorTarget.Pen => "Pen color",
+                ColorTarget.Highlighter => "Highlighter color",
+                ColorTarget.ShapeOutline => "Shape outline color",
+                ColorTarget.ShapeFill => "Shape fill color",
+                _ => "Text color"
+            };
+            AlphaRow.Visibility = target is ColorTarget.Highlighter or ColorTarget.ShapeFill ? Visibility.Visible : Visibility.Collapsed;
+            UpdatePickerControlsFromColor(_pickerColor);
+            ColorPickerPanel.Visibility = Visibility.Visible;
         }
 
-        // ── Save / Cancel / Reset ─────────────────────────────────────────────
+        private void CloseColorPicker() { ColorPickerPanel.Visibility = Visibility.Collapsed; _activeColorTarget = null; }
+
+        private void UpdatePickerControlsFromColor(Color color)
+        {
+            _updatingPickerControls = true;
+            SldPickerRed.Value = color.R; SldPickerGreen.Value = color.G; SldPickerBlue.Value = color.B; SldPickerAlpha.Value = color.A;
+            _updatingPickerControls = false;
+            PickerPreview.Background = new SolidColorBrush(color);
+            TxtPickerRed.Text = color.R.ToString(); TxtPickerGreen.Text = color.G.ToString(); TxtPickerBlue.Text = color.B.ToString(); TxtPickerAlpha.Text = color.A.ToString();
+        }
+
+        private void PickerSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_updatingPickerControls || _activeColorTarget == null) return;
+            byte alpha = _activeColorTarget is ColorTarget.Highlighter or ColorTarget.ShapeFill ? (byte)SldPickerAlpha.Value : (byte)255;
+            _pickerColor = Color.FromArgb(alpha, (byte)SldPickerRed.Value, (byte)SldPickerGreen.Value, (byte)SldPickerBlue.Value);
+            UpdatePickerControlsFromColor(_pickerColor);
+        }
+
+        private void ColorSwatch_Click(object sender, RoutedEventArgs e)
+        {
+            if (_activeColorTarget == null) return;
+            var swatch = ParseColor((string)((Button)sender).Tag, Colors.White);
+            byte alpha = _activeColorTarget is ColorTarget.Highlighter or ColorTarget.ShapeFill ? (_pickerColor.A == 0 ? (byte)128 : _pickerColor.A) : (byte)255;
+            _pickerColor = Color.FromArgb(alpha, swatch.R, swatch.G, swatch.B);
+            UpdatePickerControlsFromColor(_pickerColor);
+        }
+
+        private void BtnPickerMore_Click(object sender, RoutedEventArgs e)
+        {
+            if (_activeColorTarget == null) return;
+            using var dialog = new WinForms.ColorDialog { FullOpen = true, Color = System.Drawing.Color.FromArgb(_pickerColor.R, _pickerColor.G, _pickerColor.B) };
+            if (dialog.ShowDialog() != WinForms.DialogResult.OK) return;
+            byte alpha = _activeColorTarget is ColorTarget.Highlighter or ColorTarget.ShapeFill ? _pickerColor.A : (byte)255;
+            _pickerColor = Color.FromArgb(alpha, dialog.Color.R, dialog.Color.G, dialog.Color.B);
+            UpdatePickerControlsFromColor(_pickerColor);
+        }
+
+        private void BtnPickerCancel_Click(object sender, RoutedEventArgs e) => CloseColorPicker();
+
+        private void BtnPickerApply_Click(object sender, RoutedEventArgs e)
+        {
+            if (_activeColorTarget == null) return;
+            switch (_activeColorTarget)
+            {
+                case ColorTarget.Pen: _pendingPenColor = Color.FromArgb(255, _pickerColor.R, _pickerColor.G, _pickerColor.B); break;
+                case ColorTarget.Highlighter: _pendingHighlighterColor = _pickerColor.A == 255 ? Color.FromArgb(128, _pickerColor.R, _pickerColor.G, _pickerColor.B) : _pickerColor; break;
+                case ColorTarget.ShapeOutline: _pendingShapeColor = Color.FromArgb(255, _pickerColor.R, _pickerColor.G, _pickerColor.B); break;
+                case ColorTarget.ShapeFill: _pendingFillColor = _pickerColor; break;
+                case ColorTarget.Text: _pendingTextColor = Color.FromArgb(255, _pickerColor.R, _pickerColor.G, _pickerColor.B); break;
+            }
+            RefreshColorButtons();
+            CloseColorPicker();
+        }
 
         private void BtnSave_Click(object sender, RoutedEventArgs e)
         {
             var s = _settingsService.CurrentSettings;
-
-            s.ShowHud        = ChkShowHud.IsChecked ?? true;
+            s.ShowHud = ChkShowHud.IsChecked ?? true;
             s.DefaultKeepMode = ChkDefaultKeep.IsChecked ?? false;
-            s.Theme          = (CmbTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "Dark";
-
-            s.PenColorHex           = TxtPenColor.Text;
-            s.PenThickness          = SldPenThickness.Value;
-            s.HighlighterColorHex   = TxtHighlighterColor.Text;
-            s.HighlighterThickness  = SldHighlighterThickness.Value;
-            s.ShapeColorHex         = TxtShapeColor.Text;
-            s.ShapeThickness        = SldShapeThickness.Value;
-
-            // Global hotkeys
-            s.MainHotkeyModifiers    = _pendingMainMod;
-            s.MainHotkeyKey          = _pendingMainKey;
-            s.SettingsHotkeyModifiers = _pendingSetMod;
-            s.SettingsHotkeyKey      = _pendingSetKey;
-
-            // Tool keys
-            s.KeyPen          = _pendingToolKeys.GetValueOrDefault("Pen",    Key.P);
-            s.KeyHighlighter  = _pendingToolKeys.GetValueOrDefault("Hi",     Key.H);
-            s.KeyArrow        = _pendingToolKeys.GetValueOrDefault("Arrow",  Key.A);
-            s.KeyRectangle    = _pendingToolKeys.GetValueOrDefault("Rect",   Key.R);
-            s.KeyCircle       = _pendingToolKeys.GetValueOrDefault("Circle", Key.C);
-            s.KeyLine         = _pendingToolKeys.GetValueOrDefault("Line",   Key.L);
-            s.KeyEraser       = _pendingToolKeys.GetValueOrDefault("Erase",  Key.E);
-            s.KeyKeepToggle   = _pendingToolKeys.GetValueOrDefault("Keep",   Key.K);
-
+            s.EnableFadeOut = ChkFadeOut.IsChecked ?? false;
+            s.FadeOutSeconds = int.Parse((string)((ComboBoxItem)CmbFadeSeconds.SelectedItem).Tag);
+            s.Theme = (CmbTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "Dark";
+            s.ToolUiTheme = (CmbHudTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "System";
+            s.ToolUiScale = Math.Clamp(SldHudScale.Value, 0.8, 2.0);
+            s.PenColorHex = _pendingPenColor.ToString();
+            s.HighlighterColorHex = _pendingHighlighterColor.ToString();
+            s.ShapeColorHex = _pendingShapeColor.ToString();
+            s.ShapeFillColorHex = _pendingFillColor.ToString();
+            s.TextColorHex = _pendingTextColor.ToString();
+            s.PenThickness = SldPenThickness.Value;
+            s.HighlighterThickness = SldHighlighterThickness.Value;
+            s.ShapeThickness = SldShapeThickness.Value;
+            s.TextFontSize = SldTextSize.Value;
+            s.TextBold = ChkTextBold.IsChecked ?? false;
+            s.ShapeFillMode = Enum.Parse<ShapeFillMode>((string)((ComboBoxItem)CmbShapeFillMode.SelectedItem).Tag);
+            s.SpotlightRadius = SldSpotlightRadius.Value;
+            s.SpotlightOpacity = SldSpotlightOpacity.Value;
+            s.MainHotkeyModifiers = _pendingMainMod; s.MainHotkeyKey = _pendingMainKey;
+            s.SettingsHotkeyModifiers = _pendingSetMod; s.SettingsHotkeyKey = _pendingSetKey;
+            s.FreezeHotkeyModifiers = _pendingFreezeMod; s.FreezeHotkeyKey = _pendingFreezeKey;
+            s.KeySelection = _pendingToolKeys.GetValueOrDefault("Selection", Key.V);
+            s.KeyPen = _pendingToolKeys.GetValueOrDefault("Pen", Key.P);
+            s.KeyHighlighter = _pendingToolKeys.GetValueOrDefault("Hi", Key.H);
+            s.KeyText = _pendingToolKeys.GetValueOrDefault("Text", Key.T);
+            s.KeyArrow = _pendingToolKeys.GetValueOrDefault("Arrow", Key.A);
+            s.KeyRectangle = _pendingToolKeys.GetValueOrDefault("Rect", Key.R);
+            s.KeyCircle = _pendingToolKeys.GetValueOrDefault("Circle", Key.C);
+            s.KeyLine = _pendingToolKeys.GetValueOrDefault("Line", Key.L);
+            s.KeyEraser = _pendingToolKeys.GetValueOrDefault("Erase", Key.E);
+            s.KeySpotlight = _pendingToolKeys.GetValueOrDefault("Spot", Key.Q);
+            s.KeyKeepToggle = _pendingToolKeys.GetValueOrDefault("Keep", Key.K);
+            s.KeyPaste = _pendingToolKeys.GetValueOrDefault("Paste", Key.V);
+            s.KeyHudToggle = _pendingToolKeys.GetValueOrDefault("Hud", Key.U);
+            s.KeyZoomSnapshot = _pendingToolKeys.GetValueOrDefault("ZoomSnapshot", Key.X);
+            s.KeyZoomLive = _pendingToolKeys.GetValueOrDefault("ZoomLive", Key.M);
             _settingsService.Save();
             _app?.RegisterMainHotkey();
-            this.Close();
+            _app?.ApplyOverlayUiSettings();
+            Close();
         }
 
-        private void BtnCancel_Click(object sender, RoutedEventArgs e)
-        {
-            // Revert any live theme change back to the saved value
-            App.ApplyTheme(_settingsService.CurrentSettings.Theme);
-            this.Close();
-        }
+        private void BtnCancel_Click(object sender, RoutedEventArgs e) { App.ApplyTheme(_settingsService.CurrentSettings.Theme); Close(); }
 
         private void BtnReset_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("Reset all settings to defaults?", "Confirm",
-                MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-            {
-                var d = new AppSettings();
-                _settingsService.CurrentSettings.ShowHud         = d.ShowHud;
-                _settingsService.CurrentSettings.DefaultKeepMode = d.DefaultKeepMode;
-                _settingsService.CurrentSettings.Theme           = d.Theme;
-                _settingsService.CurrentSettings.PenColorHex     = d.PenColorHex;
-                _settingsService.CurrentSettings.PenThickness    = d.PenThickness;
-                _settingsService.CurrentSettings.HighlighterColorHex = d.HighlighterColorHex;
-                _settingsService.CurrentSettings.HighlighterThickness = d.HighlighterThickness;
-                _settingsService.CurrentSettings.ShapeColorHex   = d.ShapeColorHex;
-                _settingsService.CurrentSettings.ShapeThickness  = d.ShapeThickness;
-                _settingsService.CurrentSettings.MainHotkeyModifiers = d.MainHotkeyModifiers;
-                _settingsService.CurrentSettings.MainHotkeyKey   = d.MainHotkeyKey;
-                _settingsService.CurrentSettings.SettingsHotkeyModifiers = d.SettingsHotkeyModifiers;
-                _settingsService.CurrentSettings.SettingsHotkeyKey = d.SettingsHotkeyKey;
-                _settingsService.CurrentSettings.KeyPen          = d.KeyPen;
-                _settingsService.CurrentSettings.KeyHighlighter  = d.KeyHighlighter;
-                _settingsService.CurrentSettings.KeyArrow        = d.KeyArrow;
-                _settingsService.CurrentSettings.KeyRectangle    = d.KeyRectangle;
-                _settingsService.CurrentSettings.KeyCircle       = d.KeyCircle;
-                _settingsService.CurrentSettings.KeyLine         = d.KeyLine;
-                _settingsService.CurrentSettings.KeyEraser       = d.KeyEraser;
-                _settingsService.CurrentSettings.KeyKeepToggle   = d.KeyKeepToggle;
-
-                LoadSettings();
-                App.ApplyTheme(d.Theme);
-            }
+            if (MessageBox.Show("Reset all settings to defaults?", "Confirm", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            var d = new AppSettings();
+            var s = _settingsService.CurrentSettings;
+            s.ShowHud = d.ShowHud; s.DefaultKeepMode = d.DefaultKeepMode; s.EnableFadeOut = d.EnableFadeOut; s.FadeOutSeconds = d.FadeOutSeconds; s.Theme = d.Theme; s.ToolUiTheme = d.ToolUiTheme; s.ToolUiScale = d.ToolUiScale;
+            s.PenColorHex = d.PenColorHex; s.HighlighterColorHex = d.HighlighterColorHex; s.ShapeColorHex = d.ShapeColorHex; s.ShapeFillColorHex = d.ShapeFillColorHex; s.TextColorHex = d.TextColorHex;
+            s.PenThickness = d.PenThickness; s.HighlighterThickness = d.HighlighterThickness; s.ShapeThickness = d.ShapeThickness; s.TextFontSize = d.TextFontSize; s.TextBold = d.TextBold;
+            s.ShapeFillMode = d.ShapeFillMode; s.SpotlightRadius = d.SpotlightRadius; s.SpotlightOpacity = d.SpotlightOpacity;
+            s.MainHotkeyModifiers = d.MainHotkeyModifiers; s.MainHotkeyKey = d.MainHotkeyKey; s.SettingsHotkeyModifiers = d.SettingsHotkeyModifiers; s.SettingsHotkeyKey = d.SettingsHotkeyKey; s.FreezeHotkeyModifiers = d.FreezeHotkeyModifiers; s.FreezeHotkeyKey = d.FreezeHotkeyKey;
+            s.HighlighterLayerPriority = d.HighlighterLayerPriority; s.RectangleLayerPriority = d.RectangleLayerPriority; s.CircleLayerPriority = d.CircleLayerPriority; s.LineLayerPriority = d.LineLayerPriority; s.ArrowLayerPriority = d.ArrowLayerPriority; s.PenLayerPriority = d.PenLayerPriority; s.TextLayerPriority = d.TextLayerPriority;
+            s.KeySelection = d.KeySelection; s.KeyPen = d.KeyPen; s.KeyHighlighter = d.KeyHighlighter; s.KeyText = d.KeyText; s.KeyArrow = d.KeyArrow; s.KeyRectangle = d.KeyRectangle; s.KeyCircle = d.KeyCircle; s.KeyLine = d.KeyLine; s.KeyEraser = d.KeyEraser; s.KeySpotlight = d.KeySpotlight; s.KeyKeepToggle = d.KeyKeepToggle; s.KeyPaste = d.KeyPaste; s.KeyHudToggle = d.KeyHudToggle; s.KeyZoomSnapshot = d.KeyZoomSnapshot; s.KeyZoomLive = d.KeyZoomLive;
+            LoadSettings();
+            App.ApplyTheme(d.Theme);
+            _app?.ApplyOverlayUiSettings();
         }
     }
 }

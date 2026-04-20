@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Ink;
+using Panel = System.Windows.Controls.Panel;
 
 namespace ScreenInk.Services
 {
@@ -10,12 +13,27 @@ namespace ScreenInk.Services
         void Undo();
     }
 
+    public sealed class DelegateCommand : ICommand
+    {
+        private readonly Action _execute;
+        private readonly Action _undo;
+
+        public DelegateCommand(Action execute, Action undo)
+        {
+            _execute = execute;
+            _undo = undo;
+        }
+
+        public void Execute() => _execute();
+        public void Undo() => _undo();
+    }
+
     public class AddAnnotationCommand : ICommand
     {
         private readonly UIElement _element;
-        private readonly System.Windows.Controls.Panel _canvas;
+        private readonly Panel _canvas;
 
-        public AddAnnotationCommand(UIElement element, System.Windows.Controls.Panel canvas)
+        public AddAnnotationCommand(UIElement element, Panel canvas)
         {
             _element = element;
             _canvas = canvas;
@@ -23,6 +41,9 @@ namespace ScreenInk.Services
 
         public void Execute()
         {
+            if (_element is FrameworkElement frameworkElement)
+                frameworkElement.Opacity = 1.0;
+
             if (!_canvas.Children.Contains(_element))
                 _canvas.Children.Add(_element);
         }
@@ -37,9 +58,9 @@ namespace ScreenInk.Services
     public class RemoveAnnotationCommand : ICommand
     {
         private readonly UIElement _element;
-        private readonly System.Windows.Controls.Panel _canvas;
+        private readonly Panel _canvas;
 
-        public RemoveAnnotationCommand(UIElement element, System.Windows.Controls.Panel canvas)
+        public RemoveAnnotationCommand(UIElement element, Panel canvas)
         {
             _element = element;
             _canvas = canvas;
@@ -58,20 +79,72 @@ namespace ScreenInk.Services
         }
     }
 
-    /// <summary>
-    /// Snapshots the full stroke collection on construction so Execute/Undo
-    /// can swap between before and after states reliably.
-    /// </summary>
+    public class AddAnnotationsCommand : ICommand
+    {
+        private readonly List<(UIElement Element, Panel Canvas)> _items;
+
+        public AddAnnotationsCommand(IEnumerable<(UIElement Element, Panel Canvas)> items)
+        {
+            _items = new List<(UIElement Element, Panel Canvas)>(items);
+        }
+
+        public void Execute()
+        {
+            foreach (var (element, canvas) in _items)
+            {
+                if (element is FrameworkElement frameworkElement)
+                    frameworkElement.Opacity = 1.0;
+
+                if (!canvas.Children.Contains(element))
+                    canvas.Children.Add(element);
+            }
+        }
+
+        public void Undo()
+        {
+            foreach (var (element, canvas) in _items)
+            {
+                if (canvas.Children.Contains(element))
+                    canvas.Children.Remove(element);
+            }
+        }
+    }
+
+    public class RemoveAnnotationsCommand : ICommand
+    {
+        private readonly List<(UIElement Element, Panel Canvas)> _items;
+
+        public RemoveAnnotationsCommand(IEnumerable<(UIElement Element, Panel Canvas)> items)
+        {
+            _items = new List<(UIElement Element, Panel Canvas)>(items);
+        }
+
+        public void Execute()
+        {
+            foreach (var (element, canvas) in _items)
+            {
+                if (canvas.Children.Contains(element))
+                    canvas.Children.Remove(element);
+            }
+        }
+
+        public void Undo()
+        {
+            foreach (var (element, canvas) in _items)
+            {
+                if (!canvas.Children.Contains(element))
+                    canvas.Children.Add(element);
+            }
+        }
+    }
+
     public class InkStrokeCommand : ICommand
     {
-        private readonly System.Windows.Controls.InkCanvas _inkCanvas;
+        private readonly InkCanvas _inkCanvas;
         private readonly StrokeCollection _before;
         private readonly StrokeCollection _after;
 
-        public InkStrokeCommand(
-            System.Windows.Controls.InkCanvas inkCanvas,
-            StrokeCollection before,
-            StrokeCollection after)
+        public InkStrokeCommand(InkCanvas inkCanvas, StrokeCollection before, StrokeCollection after)
         {
             _inkCanvas = inkCanvas;
             _before = new StrokeCollection(before);
@@ -81,51 +154,84 @@ namespace ScreenInk.Services
         public void Execute()
         {
             _inkCanvas.Strokes.Clear();
-            foreach (var s in _after) _inkCanvas.Strokes.Add(s);
+            foreach (var s in _after)
+                _inkCanvas.Strokes.Add(s);
         }
 
         public void Undo()
         {
             _inkCanvas.Strokes.Clear();
-            foreach (var s in _before) _inkCanvas.Strokes.Add(s);
+            foreach (var s in _before)
+                _inkCanvas.Strokes.Add(s);
         }
     }
 
     public class ClearAnnotationsCommand : ICommand
     {
-        private readonly List<UIElement> _shapesSnapshot = new();
-        private readonly System.Windows.Controls.Panel _shapeCanvas;
-        private readonly System.Windows.Controls.InkCanvas _inkCanvas;
-        private readonly StrokeCollection _strokesSnapshot;
-
-        public ClearAnnotationsCommand(
-            System.Windows.Controls.Panel shapeCanvas,
-            System.Windows.Controls.InkCanvas inkCanvas)
+        private sealed class PanelSnapshot
         {
-            _shapeCanvas = shapeCanvas;
-            _inkCanvas = inkCanvas;
+            public required Panel Panel { get; init; }
+            public required List<UIElement> Children { get; init; }
+        }
 
-            // Snapshot current children
-            foreach (UIElement child in _shapeCanvas.Children)
-                _shapesSnapshot.Add(child);
-            _strokesSnapshot = new StrokeCollection(_inkCanvas.Strokes);
+        private sealed class InkSnapshot
+        {
+            public required InkCanvas Canvas { get; init; }
+            public required StrokeCollection Strokes { get; init; }
+        }
+
+        private readonly List<PanelSnapshot> _shapeSnapshots = new();
+        private readonly List<InkSnapshot> _inkSnapshots = new();
+
+        public ClearAnnotationsCommand(IEnumerable<Panel> shapeCanvases, IEnumerable<InkCanvas> inkCanvases)
+        {
+            foreach (var shapeCanvas in shapeCanvases)
+            {
+                var children = new List<UIElement>();
+                foreach (UIElement child in shapeCanvas.Children)
+                    children.Add(child);
+
+                _shapeSnapshots.Add(new PanelSnapshot
+                {
+                    Panel = shapeCanvas,
+                    Children = children
+                });
+            }
+
+            foreach (var inkCanvas in inkCanvases)
+            {
+                _inkSnapshots.Add(new InkSnapshot
+                {
+                    Canvas = inkCanvas,
+                    Strokes = new StrokeCollection(inkCanvas.Strokes)
+                });
+            }
         }
 
         public void Execute()
         {
-            _shapeCanvas.Children.Clear();
-            _inkCanvas.Strokes.Clear();
+            foreach (var shapeSnapshot in _shapeSnapshots)
+                shapeSnapshot.Panel.Children.Clear();
+
+            foreach (var inkSnapshot in _inkSnapshots)
+                inkSnapshot.Canvas.Strokes.Clear();
         }
 
         public void Undo()
         {
-            _shapeCanvas.Children.Clear();
-            foreach (var el in _shapesSnapshot)
-                _shapeCanvas.Children.Add(el);
+            foreach (var shapeSnapshot in _shapeSnapshots)
+            {
+                shapeSnapshot.Panel.Children.Clear();
+                foreach (var child in shapeSnapshot.Children)
+                    shapeSnapshot.Panel.Children.Add(child);
+            }
 
-            _inkCanvas.Strokes.Clear();
-            foreach (var s in _strokesSnapshot)
-                _inkCanvas.Strokes.Add(s);
+            foreach (var inkSnapshot in _inkSnapshots)
+            {
+                inkSnapshot.Canvas.Strokes.Clear();
+                foreach (var stroke in inkSnapshot.Strokes)
+                    inkSnapshot.Canvas.Strokes.Add(stroke);
+            }
         }
     }
 
@@ -141,10 +247,6 @@ namespace ScreenInk.Services
             _redoStack.Clear();
         }
 
-        /// <summary>
-        /// Records a command that has already been applied externally (e.g. InkCanvas stroke).
-        /// Does NOT call Execute() — just registers for undo/redo.
-        /// </summary>
         public void RecordExternal(ICommand command)
         {
             _undoStack.Push(command);
@@ -153,22 +255,22 @@ namespace ScreenInk.Services
 
         public void Undo()
         {
-            if (_undoStack.Count > 0)
-            {
-                var cmd = _undoStack.Pop();
-                cmd.Undo();
-                _redoStack.Push(cmd);
-            }
+            if (_undoStack.Count == 0)
+                return;
+
+            var cmd = _undoStack.Pop();
+            cmd.Undo();
+            _redoStack.Push(cmd);
         }
 
         public void Redo()
         {
-            if (_redoStack.Count > 0)
-            {
-                var cmd = _redoStack.Pop();
-                cmd.Execute();
-                _undoStack.Push(cmd);
-            }
+            if (_redoStack.Count == 0)
+                return;
+
+            var cmd = _redoStack.Pop();
+            cmd.Execute();
+            _undoStack.Push(cmd);
         }
 
         public void ClearHistory()
