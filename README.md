@@ -10,8 +10,12 @@ It is built for fast screen explanations, walkthroughs, tutorials, and live pres
 - **Shapes and arrows:** Add rectangles, circles, lines, and arrows.
 - **Selection and editing:** Select, move, resize, and delete annotations. Multi-select is supported.
 - **Text annotations:** Add editable text overlays with configurable font size and bold text.
+- **Pasted image annotations:** Paste clipboard images as editable overlay annotations.
 - **Copy and paste:** Copy selected annotations as annotations, or copy the composed annotated screen image when nothing is selected. Paste clipboard images or pasted annotations.
 - **Undo and redo:** Use `Ctrl + Z` and `Ctrl + Y` to step backward and forward through edits.
+- **Session Library v1:** Save, open recent, rename, duplicate, and delete sessions from the tray menu.
+- **Session persistence fidelity:** Reopen with visible pen/highlighter ink, shapes, text, pasted images, layer ordering, and style/geometry restored.
+- **Interaction state model:** `Esc` steps from active tool to passive neutral (click-through), then out of active UI on another `Esc`. `Ctrl + Alt + D` re-focuses ScreenInk for editing.
 - **Snapshot and live zoom:** Freeze the screen for snapshot zoom or use Windows Magnification for live zoom.
 - **Spotlight mode:** Highlight an area while dimming the rest of the screen.
 - **Per-monitor overlays:** Fully DPI-aware overlay windows across multiple displays.
@@ -28,7 +32,8 @@ It is built for fast screen explanations, walkthroughs, tutorials, and live pres
 1. Open PowerShell and navigate to the project directory.
 2. Build the app using: `.\scripts\build.ps1`
 3. Publish a framework-dependent single-file `.exe` using: `.\scripts\publish.ps1`
-   - The published output will be in the `publish/` folder.
+   - The published output will be in the `dist/` folder.
+   - The script validates that `dist\ScreenInk.exe` is no larger than 20 MB.
 4. If you want the freshest local binary after a build, run `src\ScreenInk\bin\Release\net8.0-windows\ScreenInk.exe`.
 
 ## Packaging

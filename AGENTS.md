@@ -12,6 +12,7 @@ The app is intended to stay lightweight and native:
 - Main overlay toggle hotkey: `Ctrl + Alt + D` by default.
 - Settings hotkey: `Ctrl + Alt + S` by default.
 - Freeze snapshot hotkey: `Ctrl + Alt + F` by default.
+- `Ctrl + Alt + D` is a reactivation/focus path for editing, not a destructive close path.
 - The overlay can be in live draw mode, freeze snapshot mode, neutral mode, snapshot zoom mode, or live zoom mode.
 - `Esc` steps down in this order:
   - cancel inline text edit
@@ -19,6 +20,7 @@ The app is intended to stay lightweight and native:
   - clear current selection and go neutral
   - switch active tool to neutral
   - exit the overlay if already neutral
+- In neutral mode, overlays are click-through so normal desktop/taskbar/tray interaction works.
 - `V` is the selection tool and now supports marquee multiselect.
 - `Ctrl + C` copies the current selection if one exists; otherwise it falls back to copying the composed annotated screen image.
 - `Ctrl + V` pastes the current clipboard image, or pastes a copied annotation/group if one was copied from the overlay.
@@ -106,8 +108,18 @@ The app is intended to stay lightweight and native:
   - settings
   - clear annotations
   - launch-at-startup toggle
+- session menu actions (save/open recent/rename/duplicate/delete)
+- recents refresh wiring
 - `Services/LoggingService.cs`
   - lightweight logging for startup and runtime failures
+- `Services/SessionStorageService.cs`
+  - session directory and manifest persistence
+  - atomic writes for `session.json`
+  - sidecar PNG asset management and session CRUD
+- `Services/SessionInkSerializer.cs`
+  - WPF ink stroke base64 serialization helpers
+- `Services/SessionMonitorMatcher.cs`
+  - device-name-first monitor mapping with geometry fallback
 
 #### Models
 - `Models/AppSettings.cs`
@@ -115,6 +127,8 @@ The app is intended to stay lightweight and native:
   - hotkeys, colors, thickness, fade, spotlight, layer priorities, theme, tool shortcuts
 - `Models/AnnotationData.cs`
   - serialized metadata for a single annotation
+- `Models/SessionModels.cs`
+  - session schema DTOs (`schemaVersion=1`, monitor/layer/annotation/session summary)
 - `Models/Enums.cs`
   - `ToolMode`, `ZoomMode`, and fill-mode enums
 
@@ -161,7 +175,9 @@ The app is intended to stay lightweight and native:
 
 ### Publish
 - Scripted publish: `.\scripts\publish.ps1`
-- Published output goes under `publish/`
+- Published output goes under `dist\`
+- Publish is framework-dependent single-file by default to keep `dist\ScreenInk.exe` small.
+- The script fails if `dist\ScreenInk.exe` exceeds 20 MB.
 
 ### Installer
 - Build the installer from `installer\ScreenInk.iss` with Inno Setup
@@ -253,3 +269,18 @@ The app is intended to stay lightweight and native:
 - If you add or rename a setting, update all four places together: `AppSettings`, `SettingsWindow.xaml`, `SettingsWindow.xaml.cs`, and the overlay/service consumer.
 - If the change is UI-related, verify the exact user-visible behavior after building. Visual issues like blurry text, sizing, or visibility problems usually need an actual run-through, not just a successful compile.
 - If `git` reports a dubious ownership error, prefer asking for a safe-directory exception only if you need git output for the task. Do not work around it by broadening filesystem access or changing unrelated repo ownership settings.
+
+## Session Library V1 Lessons Learned
+- Session scope intentionally excludes transient state: do not persist selection, undo/redo history, active tool, zoom, HUD state, or partial text edit state.
+- Session scope intentionally includes visible output only: pen/highlighter ink, shapes, text, pasted images, layer identity/order, and style/geometry.
+- Session manifests live at `%LocalAppData%\ScreenInk\sessions\<sessionId>\session.json` with sidecar assets under `%LocalAppData%\ScreenInk\sessions\<sessionId>\assets\`.
+- Image refs in `session.json` must stay relative (`assets/<assetId>.png`), never absolute paths.
+- Save/update must preserve unmatched monitor records from prior manifests; do not overwrite `monitors` blindly with only currently matched displays.
+- Load flow should validate manifest and assets before mutating overlay state.
+
+## Interaction Model Lessons Learned
+- Treat Active/Passive/Hidden as behavior states even if represented by existing mode flags.
+- Neutral/passive must coordinate logical mode and native window interactivity (`WS_EX_TRANSPARENT` click-through), not only HUD visuals.
+- `Ctrl + Alt + D` should reactivate editing by restoring interactive overlay/focus and reusing existing overlay windows.
+- Guard plain tool-key handling when neutral to avoid accidental tool activation while user is working in other apps.
+- Keep `Esc` as progressive step-down. First `Esc` from active tool -> neutral/passive. Next `Esc` while already neutral -> step out/hide via existing draw-mode exit path.
