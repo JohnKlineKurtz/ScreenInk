@@ -23,10 +23,12 @@ namespace ScreenInk.Services
 
         private readonly List<OverlayWindow> _overlayWindows = new();
         private readonly SettingsService _settingsService;
+        private readonly SessionStorageService _sessionStorageService = new();
         private bool _isDrawModeActive;
         private bool _isFreezeModeActive;
         private bool _liveMagnifierInitialized;
         private bool _hudVisible;
+        private ToolMode _lastActiveToolMode = ToolMode.Pen;
         private Dictionary<string, ImageSource?> _snapshotZoomRestoreBackgrounds = new();
 
         public bool IsDrawModeActive => _isDrawModeActive;
@@ -37,6 +39,8 @@ namespace ScreenInk.Services
         public double ZoomFactor { get; private set; } = 1.0;
         public bool KeepMode { get; private set; }
         public bool IsHudVisible => _hudVisible;
+        public string? CurrentSessionId { get; private set; }
+        public string? CurrentSessionName { get; private set; }
 
         public OverlayManager(SettingsService settingsService)
         {
@@ -73,6 +77,27 @@ namespace ScreenInk.Services
                 window.SetFreezeBackground(null);
 
             _isDrawModeActive = true;
+            foreach (var window in _overlayWindows)
+                window.SetDrawMode(true);
+
+            UpdateModeState();
+        }
+
+        public void ReactivateDrawMode()
+        {
+            if (!_isDrawModeActive)
+            {
+                _isFreezeModeActive = false;
+                ExitZoomMode();
+                foreach (var window in _overlayWindows)
+                    window.SetFreezeBackground(null);
+
+                _isDrawModeActive = true;
+            }
+
+            if (CurrentToolMode == ToolMode.Neutral)
+                CurrentToolMode = _lastActiveToolMode;
+
             foreach (var window in _overlayWindows)
                 window.SetDrawMode(true);
 
@@ -153,6 +178,9 @@ namespace ScreenInk.Services
         {
             if (IsZoomActive)
                 ExitZoomMode();
+
+            if (IsActiveToolMode(mode))
+                _lastActiveToolMode = mode;
 
             CurrentToolMode = mode;
             foreach (var window in _overlayWindows)
@@ -350,6 +378,74 @@ namespace ScreenInk.Services
                 window.ClearAnnotations();
         }
 
+        public IReadOnlyList<SessionSummary> ListRecentSessions()
+        {
+            return _sessionStorageService.ListRecentSessions();
+        }
+
+        public SessionManifest SaveSession(string name)
+        {
+            var assets = new Dictionary<string, byte[]>();
+            var monitors = _overlayWindows.Select(window => window.ExportSessionMonitor(assets)).ToList();
+            var manifest = _sessionStorageService.SaveSession(CurrentSessionId, name, monitors, assets);
+            CurrentSessionId = manifest.Id;
+            CurrentSessionName = manifest.Name;
+            return manifest;
+        }
+
+        public void LoadSession(string sessionId)
+        {
+            var manifest = _sessionStorageService.LoadValidatedSession(sessionId);
+            var current = _overlayWindows
+                .Select(window => new { Window = window, Monitor = window.GetCurrentMonitorMetadata() })
+                .ToList();
+            var matches = SessionMonitorMatcher.Match(manifest.Monitors, current.Select(item => item.Monitor));
+
+            foreach (var item in current)
+            {
+                if (!matches.TryGetValue(item.Monitor, out var savedMonitor))
+                    continue;
+
+                item.Window.ImportSessionMonitor(
+                    savedMonitor,
+                    assetRef => OverlayWindow.LoadPngImage(_sessionStorageService.ReadAssetBytes(manifest.Id, assetRef)));
+            }
+
+            CurrentSessionId = manifest.Id;
+            CurrentSessionName = manifest.Name;
+        }
+
+        public SessionManifest RenameCurrentSession(string name)
+        {
+            if (string.IsNullOrWhiteSpace(CurrentSessionId))
+                throw new InvalidOperationException("No current session is loaded.");
+
+            var manifest = _sessionStorageService.RenameSession(CurrentSessionId, name);
+            CurrentSessionName = manifest.Name;
+            return manifest;
+        }
+
+        public SessionManifest DuplicateCurrentSession()
+        {
+            if (string.IsNullOrWhiteSpace(CurrentSessionId))
+                throw new InvalidOperationException("No current session is loaded.");
+
+            var manifest = _sessionStorageService.DuplicateSession(CurrentSessionId);
+            CurrentSessionId = manifest.Id;
+            CurrentSessionName = manifest.Name;
+            return manifest;
+        }
+
+        public void DeleteCurrentSession()
+        {
+            if (string.IsNullOrWhiteSpace(CurrentSessionId))
+                throw new InvalidOperationException("No current session is loaded.");
+
+            _sessionStorageService.DeleteSession(CurrentSessionId);
+            CurrentSessionId = null;
+            CurrentSessionName = null;
+        }
+
         public void TriggerUndo()
         {
             foreach (var window in _overlayWindows)
@@ -460,6 +556,11 @@ namespace ScreenInk.Services
         {
             foreach (var window in _overlayWindows)
                 window.UpdateModeState(_isFreezeModeActive, CurrentZoomMode, ZoomFactor);
+        }
+
+        private static bool IsActiveToolMode(ToolMode mode)
+        {
+            return mode != ToolMode.Neutral && mode != ToolMode.PastedImage;
         }
 
         private void ApplyLiveZoom(System.Drawing.Point globalCursor)

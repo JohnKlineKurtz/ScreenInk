@@ -284,6 +284,8 @@ namespace ScreenInk
         {
             if (!_isActive) return;
 
+            SetClickThrough(mode == ToolMode.Neutral);
+
             CurrentToolText.Text = $"Tool: {mode}";
             UpdateLayerPriorityHud();
             UpdateCurrentColorHud();

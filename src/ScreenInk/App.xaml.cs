@@ -48,6 +48,12 @@ namespace ScreenInk
                 _trayService.OnClearClicked += () => _overlayManager.ClearAllAnnotations();
                 _trayService.OnToggleDrawModeClicked += () => _overlayManager.ToggleDrawMode();
                 _trayService.OnSettingsClicked += OpenSettings;
+                _trayService.RecentSessionsProvider = () => _overlayManager.ListRecentSessions();
+                _trayService.OnSaveSessionClicked += SaveSessionFromTray;
+                _trayService.OnOpenSessionClicked += OpenSessionFromTray;
+                _trayService.OnRenameSessionClicked += RenameSessionFromTray;
+                _trayService.OnDuplicateSessionClicked += DuplicateSessionFromTray;
+                _trayService.OnDeleteSessionClicked += DeleteSessionFromTray;
 
                 _hotkeyService = new GlobalHotkeyService();
                 RegisterMainHotkey();
@@ -72,7 +78,7 @@ namespace ScreenInk
 
                 var settings = _settingsService.CurrentSettings;
 
-                _mainHotkeyId = _hotkeyService.RegisterKey(settings.MainHotkeyModifiers, settings.MainHotkeyKey, () => _overlayManager.ToggleDrawMode());
+                _mainHotkeyId = _hotkeyService.RegisterKey(settings.MainHotkeyModifiers, settings.MainHotkeyKey, () => _overlayManager.ReactivateDrawMode());
                 if (_mainHotkeyId == -1) LoggingService.Log("Failed to register main hotkey.");
 
                 _settingsHotkeyId = _hotkeyService.RegisterKey(settings.SettingsHotkeyModifiers, settings.SettingsHotkeyKey, OpenSettings);
@@ -118,6 +124,120 @@ namespace ScreenInk
                 _settingsWindow.Show();
                 _settingsWindow.Activate();
             });
+        }
+
+        private void SaveSessionFromTray()
+        {
+            try
+            {
+                var defaultName = _overlayManager.CurrentSessionName;
+                if (string.IsNullOrWhiteSpace(defaultName))
+                    defaultName = $"Session {DateTime.Now:yyyy-MM-dd HHmm}";
+
+                var name = PromptForText("Save Session", "Session name:", defaultName);
+                if (string.IsNullOrWhiteSpace(name))
+                    return;
+
+                _overlayManager.SaveSession(name);
+                _trayService.UpdateContextMenu();
+            }
+            catch (Exception ex)
+            {
+                LoggingService.LogError(ex);
+                MessageBox.Show(ex.Message, "ScreenInk Session", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void OpenSessionFromTray(string sessionId)
+        {
+            try
+            {
+                _overlayManager.LoadSession(sessionId);
+                _trayService.UpdateContextMenu();
+            }
+            catch (Exception ex)
+            {
+                LoggingService.LogError(ex);
+                MessageBox.Show(ex.Message, "ScreenInk Session", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void RenameSessionFromTray()
+        {
+            try
+            {
+                var currentName = _overlayManager.CurrentSessionName;
+                if (string.IsNullOrWhiteSpace(_overlayManager.CurrentSessionId) || string.IsNullOrWhiteSpace(currentName))
+                {
+                    MessageBox.Show("No current session is loaded.", "ScreenInk Session", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var name = PromptForText("Rename Session", "Session name:", currentName);
+                if (string.IsNullOrWhiteSpace(name))
+                    return;
+
+                _overlayManager.RenameCurrentSession(name);
+                _trayService.UpdateContextMenu();
+            }
+            catch (Exception ex)
+            {
+                LoggingService.LogError(ex);
+                MessageBox.Show(ex.Message, "ScreenInk Session", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void DuplicateSessionFromTray()
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(_overlayManager.CurrentSessionId))
+                {
+                    MessageBox.Show("No current session is loaded.", "ScreenInk Session", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                _overlayManager.DuplicateCurrentSession();
+                _trayService.UpdateContextMenu();
+            }
+            catch (Exception ex)
+            {
+                LoggingService.LogError(ex);
+                MessageBox.Show(ex.Message, "ScreenInk Session", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void DeleteSessionFromTray()
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(_overlayManager.CurrentSessionId))
+                {
+                    MessageBox.Show("No current session is loaded.", "ScreenInk Session", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var result = MessageBox.Show(
+                    "Delete the current saved session? Visible annotations will stay on screen.",
+                    "ScreenInk Session",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                if (result != MessageBoxResult.Yes)
+                    return;
+
+                _overlayManager.DeleteCurrentSession();
+                _trayService.UpdateContextMenu();
+            }
+            catch (Exception ex)
+            {
+                LoggingService.LogError(ex);
+                MessageBox.Show(ex.Message, "ScreenInk Session", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static string PromptForText(string title, string prompt, string defaultValue)
+        {
+            return Microsoft.VisualBasic.Interaction.InputBox(prompt, title, defaultValue).Trim();
         }
 
         private void Application_Exit(object sender, ExitEventArgs e)

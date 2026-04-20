@@ -285,6 +285,9 @@ namespace ScreenInk
                 return;
             }
 
+            if (_manager.CurrentToolMode == ToolMode.Neutral)
+                return;
+
             if (key == s.KeyClear && noMod)
             {
                 if (HasSelection())
