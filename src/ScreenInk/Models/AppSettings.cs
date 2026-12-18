@@ -38,6 +38,7 @@ namespace ScreenInk.Models
         public int HighlighterLayerPriority { get; set; } = 10;
         public int RectangleLayerPriority { get; set; } = 30;
         public int CircleLayerPriority { get; set; } = 30;
+        public int OrbitLayerPriority { get; set; } = 35;
         public int LineLayerPriority { get; set; } = 40;
         public int ArrowLayerPriority { get; set; } = 50;
         public int PenLayerPriority { get; set; } = 60;
@@ -56,6 +57,7 @@ namespace ScreenInk.Models
         public Key KeyArrow { get; set; } = Key.A;
         public Key KeyRectangle { get; set; } = Key.R;
         public Key KeyCircle { get; set; } = Key.C;
+        public Key KeyOrbit { get; set; } = Key.O;
         public Key KeyLine { get; set; } = Key.L;
         public Key KeyEraser { get; set; } = Key.E;
         public Key KeySpotlight { get; set; } = Key.Q;

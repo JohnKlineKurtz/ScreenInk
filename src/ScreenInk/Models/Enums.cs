@@ -13,6 +13,7 @@ namespace ScreenInk.Models
         Arrow,
         Rectangle,
         Circle,
+        Orbit,
         Line,
         Eraser,
         Spotlight

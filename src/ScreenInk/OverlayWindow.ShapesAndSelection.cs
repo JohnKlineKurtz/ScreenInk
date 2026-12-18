@@ -66,6 +66,12 @@ namespace ScreenInk
                     Canvas.SetLeft(_currentShape, _dragStart.X);
                     Canvas.SetTop(_currentShape, _dragStart.Y);
                     break;
+                case ToolMode.Orbit:
+                    _currentShape = new Ellipse { Tag = CreateShapeData(ToolMode.Orbit, new Rect(_dragStart, _dragStart), thickness) };
+                    ApplyShapeAppearance(_currentShape, (AnnotationData)_currentShape.Tag);
+                    Canvas.SetLeft(_currentShape, _dragStart.X);
+                    Canvas.SetTop(_currentShape, _dragStart.Y);
+                    break;
             }
 
             if (_currentShape != null)
@@ -121,6 +127,14 @@ namespace ScreenInk
                     _currentShape.Width = circle.Width;
                     _currentShape.Height = circle.Height;
                     ((AnnotationData)_currentShape.Tag).Bounds = circle;
+                    break;
+                case ToolMode.Orbit:
+                    var orbit = GeometryHelper.GetRect(_dragStart, drawPoint);
+                    Canvas.SetLeft(_currentShape, orbit.X);
+                    Canvas.SetTop(_currentShape, orbit.Y);
+                    _currentShape.Width = orbit.Width;
+                    _currentShape.Height = orbit.Height;
+                    ((AnnotationData)_currentShape.Tag).Bounds = orbit;
                     break;
             }
         }

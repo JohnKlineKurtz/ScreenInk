@@ -94,6 +94,7 @@ namespace ScreenInk
             _toolLayers[ToolMode.Pen] = PenCanvas;
             _toolLayers[ToolMode.Rectangle] = RectangleLayer;
             _toolLayers[ToolMode.Circle] = CircleLayer;
+            _toolLayers[ToolMode.Orbit] = OrbitLayer;
             _toolLayers[ToolMode.Line] = LineLayer;
             _toolLayers[ToolMode.Arrow] = ArrowLayer;
             _toolLayers[ToolMode.Text] = TextLayer;
@@ -103,6 +104,7 @@ namespace ScreenInk
 
             _shapeLayers[ToolMode.Rectangle] = RectangleLayer;
             _shapeLayers[ToolMode.Circle] = CircleLayer;
+            _shapeLayers[ToolMode.Orbit] = OrbitLayer;
             _shapeLayers[ToolMode.Line] = LineLayer;
             _shapeLayers[ToolMode.Arrow] = ArrowLayer;
             _shapeLayers[ToolMode.Text] = TextLayer;

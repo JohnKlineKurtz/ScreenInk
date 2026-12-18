@@ -255,6 +255,10 @@ namespace ScreenInk
                     var ellipse = new System.Windows.Shapes.Ellipse { Tag = data.Clone(), IsHitTestVisible = false };
                     ApplyAnnotationData(ellipse, data);
                     return ellipse;
+                case ToolMode.Orbit:
+                    var orbit = new System.Windows.Shapes.Ellipse { Tag = data.Clone(), IsHitTestVisible = false };
+                    ApplyAnnotationData(orbit, data);
+                    return orbit;
                 case ToolMode.Line:
                 case ToolMode.Arrow:
                     var path = new Path { Tag = data.Clone(), IsHitTestVisible = false };
@@ -285,6 +289,7 @@ namespace ScreenInk
             {
                 ToolMode.Rectangle => RectangleLayer,
                 ToolMode.Circle => CircleLayer,
+                ToolMode.Orbit => OrbitLayer,
                 ToolMode.Line => LineLayer,
                 ToolMode.Arrow => ArrowLayer,
                 _ => TextLayer
@@ -346,6 +351,7 @@ namespace ScreenInk
             {
                 case ToolMode.Rectangle:
                 case ToolMode.Circle:
+                case ToolMode.Orbit:
                     var shape = (Shape)element;
                     ApplyShapeAppearance(shape, data);
                     Canvas.SetLeft(shape, data.Bounds.X);
@@ -504,6 +510,7 @@ namespace ScreenInk
                 case ToolMode.Rectangle:
                 case ToolMode.Circle:
                 case ToolMode.Line:
+                case ToolMode.Orbit:
                     _currentShapeColor = color;
                     _settings.CurrentSettings.ShapeColorHex = color.ToString();
                     break;
@@ -519,7 +526,7 @@ namespace ScreenInk
             if (mode == ToolMode.Pen) _settings.CurrentSettings.PenThickness = Math.Clamp(_settings.CurrentSettings.PenThickness + delta, 1, 60);
             else if (mode == ToolMode.Highlighter) _settings.CurrentSettings.HighlighterThickness = Math.Clamp(_settings.CurrentSettings.HighlighterThickness + delta, 1, 100);
             else if (mode == ToolMode.Text) _settings.CurrentSettings.TextFontSize = Math.Clamp(_settings.CurrentSettings.TextFontSize + delta, 10, 120);
-            else if (mode is ToolMode.Arrow or ToolMode.Rectangle or ToolMode.Circle or ToolMode.Line) _settings.CurrentSettings.ShapeThickness = Math.Clamp(_settings.CurrentSettings.ShapeThickness + delta, 1, 60);
+            else if (mode is ToolMode.Arrow or ToolMode.Rectangle or ToolMode.Circle or ToolMode.Orbit or ToolMode.Line) _settings.CurrentSettings.ShapeThickness = Math.Clamp(_settings.CurrentSettings.ShapeThickness + delta, 1, 60);
             RefreshInkSettings();
             UpdateCurrentColorHud();
         }
@@ -555,7 +562,7 @@ namespace ScreenInk
                 ToolMode.Pen => $"Color: {_currentPenColor}",
                 ToolMode.Highlighter => $"Color: {_settings.CurrentSettings.HighlighterColorHex}",
                 ToolMode.Text => $"Color: {_currentTextColor}  Size: {_settings.CurrentSettings.TextFontSize:F0}",
-                ToolMode.Arrow or ToolMode.Rectangle or ToolMode.Circle or ToolMode.Line => $"Color: {_currentShapeColor}",
+                ToolMode.Arrow or ToolMode.Rectangle or ToolMode.Circle or Models.ToolMode.Orbit or ToolMode.Line => $"Color: {_currentShapeColor}",
                 ToolMode.Spotlight => $"Spotlight: {_settings.CurrentSettings.SpotlightRadius:F0}px",
                 _ => "Color: n/a"
             };

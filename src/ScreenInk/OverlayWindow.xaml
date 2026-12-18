@@ -46,6 +46,10 @@
                     Background="Transparent"
                     IsHitTestVisible="False" />
 
+            <Canvas x:Name="OrbitLayer"
+                    Background="Transparent"
+                    IsHitTestVisible="False" />
+
             <Canvas x:Name="LineLayer"
                     Background="Transparent"
                     IsHitTestVisible="False" />

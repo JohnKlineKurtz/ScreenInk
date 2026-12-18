@@ -321,6 +321,7 @@ namespace ScreenInk.Services
                 ToolMode.Arrow => s.ArrowLayerPriority,
                 ToolMode.Rectangle => s.RectangleLayerPriority,
                 ToolMode.Circle => s.CircleLayerPriority,
+                ToolMode.Orbit => s.OrbitLayerPriority,
                 ToolMode.Line => s.LineLayerPriority,
                 _ => 0
             };
@@ -351,6 +352,9 @@ namespace ScreenInk.Services
                     break;
                 case ToolMode.Circle:
                     s.CircleLayerPriority += delta;
+                    break;
+                case ToolMode.Orbit:
+                    s.OrbitLayerPriority += delta;
                     break;
                 case ToolMode.Line:
                     s.LineLayerPriority += delta;

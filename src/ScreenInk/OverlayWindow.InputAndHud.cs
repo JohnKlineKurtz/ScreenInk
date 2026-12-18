@@ -312,6 +312,7 @@ namespace ScreenInk
             if (key == s.KeyArrow && noMod) { _manager.SetToolMode(ToolMode.Arrow); e.Handled = true; return; }
             if (key == s.KeyRectangle && noMod) { _manager.SetToolMode(ToolMode.Rectangle); e.Handled = true; return; }
             if (key == s.KeyCircle && noMod) { _manager.SetToolMode(ToolMode.Circle); e.Handled = true; return; }
+            if (key == s.KeyOrbit && noMod) { _manager.SetToolMode(ToolMode.Orbit); e.Handled = true; return; }
             if (key == s.KeyLine && noMod) { _manager.SetToolMode(ToolMode.Line); e.Handled = true; return; }
             if (key == s.KeyEraser && noMod) { _manager.SetToolMode(ToolMode.Eraser); e.Handled = true; return; }
             if (key == s.KeySpotlight && noMod) { _manager.SetToolMode(ToolMode.Spotlight); e.Handled = true; return; }

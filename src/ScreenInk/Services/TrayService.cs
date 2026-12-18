@@ -33,7 +33,7 @@ namespace ScreenInk.Services
 
             _notifyIcon = new NotifyIcon
             {
-                Icon = SystemIcons.Application, // Use default icon temporarily or extract from exe
+                Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!), //SystemIcons.Application, // Use default icon temporarily or extract from exe
                 Visible = true,
                 Text = "ScreenInk"
             };
